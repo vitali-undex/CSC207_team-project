@@ -220,6 +220,9 @@ The code follows Clean Architecture, as in the `ca-login` lab code:
   each interactor depending only on the methods it calls (ISP), and on interfaces rather than on Quercus or files
   (DIP).
 - `app.AppBuilder` creates every object and passes the dependencies in through constructors.
+- The main window is `view.AppShell`: a sidebar with one page per use case, each page built by its own
+  `AppBuilder.add...View` method. `app.AppTheme` sets the look (FlatLaf with the Inter font), so restyling the app
+  changes no view, presenter or use case.
 - Design patterns beyond the starter code: use case 3 averages each group with a **Strategy** (by points or
   equally) and wraps it in **Decorators** for syllabus rules (drop lowest, count best, cap at 100%), so a new rule
   is one new class and nothing else changes.
@@ -300,6 +303,8 @@ to start the demo fresh.
 For command-line experiments with the API, copy `.env.example` to `.env` and fill it in. `.env` is ignored by git
 — never commit a token.
 
-**Current state:** `app.Main` opens a window with only the **My tasks** tab (use case 5). Tasks are kept in
-memory for now, so they are not there after the app closes. Run the unit tests with `mvn test`, or in IntelliJ
-right-click `src/test/java` and choose **Run 'All Tests'**.
+**Current state:** `app.Main` opens one window with a sidebar page per finished use case: **Calendar** (use
+case 2, live Quercus after Connect Quercus), **Grades** (use case 3, demo courses), **Tasks** (use case 5, kept in
+memory, so they are gone after the app closes) and **Announcements** (use case 4, demo posts). Connect Quercus
+(use case 1) has its own button on the Calendar page for now. Run the unit tests with `mvn test`, or Checkstyle and
+the tests together with `mvn verify`.
