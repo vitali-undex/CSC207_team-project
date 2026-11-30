@@ -7,9 +7,6 @@ import interface_adapter.calculate_grade.GradeCalculatorViewModel;
 import interface_adapter.calculate_grade.GroupRowState;
 import interface_adapter.calculate_grade.WeightEntry;
 
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.DefaultCellEditor;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
@@ -23,10 +20,11 @@ import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
+import java.awt.LayoutManager;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
@@ -54,13 +52,16 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     private static final boolean[] EDITABLE = {false, true, true, true, true, true, false, false};
     private static final Class<?>[] COLUMN_CLASSES = {Object.class, Object.class, Object.class,
         Object.class, Object.class, Boolean.class, Object.class, Object.class};
-    private static final Color MUTED = new Color(0x495E76);
-    private static final Color ERROR = new Color(0xB00020);
-    private static final float TITLE_SIZE = 20f;
-    private static final float GRADE_SIZE = 22f;
+    private static final Color TITLE = new Color(0x0F172A);
+    private static final Color MUTED = new Color(0x64748B);
+    private static final Color ERROR = new Color(0xDC2626);
+    private static final String PRIMARY_STYLE = "background: #4F46E5; foreground: #FFFFFF; "
+            + "borderWidth: 0; focusWidth: 0; font: bold; margin: 6,16,6,16";
+    private static final String NO_VALUE = "—";
+    private static final float VALUE_SIZE = 28f;
+    private static final float CAPTION_SIZE = 11f;
     private static final int GAP = 8;
-    private static final int BORDER = 20;
-    private static final int ROW_HEIGHT = 26;
+    private static final int COURSE_WIDTH = 340;
     private static final Dimension TABLE_SIZE = new Dimension(760, 190);
 
     private final GradeCalculatorViewModel viewModel;
@@ -80,7 +81,9 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     };
     private final JTable table = new JTable(tableModel);
     private final JButton calculateButton = new JButton("Calculate grade");
-    private final JLabel gradeLabel = new JLabel(" ");
+    private final JLabel gradeLabel = valueLabel();
+    private final JLabel gradedLabel = valueLabel();
+    private final JLabel groupsLabel = valueLabel();
     private final JLabel detailLabel = new JLabel(" ");
     private final JLabel errorLabel = new JLabel(" ");
     private final List<String> rowGroupIds = new ArrayList<>();
@@ -98,11 +101,14 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
         this.viewModel = viewModel;
         this.controller = controller;
         viewModel.addPropertyChangeListener(this);
+        setOpaque(false);
 
-        setBorder(BorderFactory.createEmptyBorder(BORDER, BORDER, BORDER, BORDER));
-        add(buildHeader(), BorderLayout.NORTH);
+        final JPanel top = transparent(new BorderLayout(0, GAP * 2));
+        top.add(buildToolbar(), BorderLayout.NORTH);
+        top.add(buildKpis(), BorderLayout.CENTER);
+        top.add(buildMessages(), BorderLayout.SOUTH);
+        add(top, BorderLayout.NORTH);
         add(buildTable(), BorderLayout.CENTER);
-        add(buildResults(), BorderLayout.SOUTH);
 
         courseBox.addActionListener(event -> courseChosen());
         calculateButton.addActionListener(event -> calculate());
@@ -135,31 +141,41 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
         }
     }
 
-    private JComponent buildHeader() {
-        final JLabel title = new JLabel("Grade calculator");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, TITLE_SIZE));
-
-        final JLabel courseLabel = new JLabel("Course:");
+    private JComponent buildToolbar() {
+        final JLabel courseLabel = caption("Course");
         courseLabel.setLabelFor(courseBox);
         courseBox.getAccessibleContext().setAccessibleName("Course");
-        final JPanel courseRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
-        courseRow.add(courseLabel);
-        courseRow.add(Box.createHorizontalStrut(GAP));
-        courseRow.add(courseBox);
+        courseBox.setPreferredSize(
+                new Dimension(COURSE_WIDTH, courseBox.getPreferredSize().height));
+        final JPanel course = transparent(new FlowLayout(FlowLayout.LEADING, GAP, 0));
+        course.add(courseLabel);
+        course.add(courseBox);
 
-        final JLabel hint = new JLabel("<html>Copy each group's weight and rules from the "
-                + "syllabus. Items count <b>by points</b> (bigger ones count more) "
-                + "or <b>equally</b>.<br><b>Drop lowest</b> removes your lowest marks as soon as "
-                + "they're graded. <b>Count best</b> keeps your best N,<br>so nothing is left out "
-                + "until more than N are graded. <b>Cap at 100%</b> stops bonus marks taking "
-                + "a group over 100%.</html>");
-        hint.setForeground(MUTED);
+        calculateButton.putClientProperty("FlatLaf.style", PRIMARY_STYLE);
+        final Card toolbar = new Card(new BorderLayout());
+        toolbar.add(course, BorderLayout.WEST);
+        toolbar.add(calculateButton, BorderLayout.EAST);
+        return toolbar;
+    }
 
-        return stack(title, courseRow, hint);
+    private JComponent buildKpis() {
+        final JPanel kpis = transparent(new GridLayout(1, 3, GAP * 2, 0));
+        kpis.add(kpi("CURRENT GRADE", gradeLabel));
+        kpis.add(kpi("COURSE GRADED SO FAR", gradedLabel));
+        kpis.add(kpi("ASSIGNMENT GROUPS", groupsLabel));
+        return kpis;
+    }
+
+    private JComponent buildMessages() {
+        detailLabel.setForeground(MUTED);
+        errorLabel.setForeground(ERROR);
+        final JPanel messages = transparent(new GridLayout(2, 1));
+        messages.add(errorLabel);
+        messages.add(detailLabel);
+        return messages;
     }
 
     private JComponent buildTable() {
-        table.setRowHeight(ROW_HEIGHT);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
         table.setPreferredScrollableViewportSize(TABLE_SIZE);
@@ -171,24 +187,49 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
             table.getColumnModel().getColumn(column).setPreferredWidth(COLUMN_WIDTHS[column]);
         }
         table.getAccessibleContext().setAccessibleName("Assignment groups");
-        return new JScrollPane(table);
+
+        final JLabel title = new JLabel("Grading scheme");
+        title.setFont(title.getFont().deriveFont(Font.BOLD, VALUE_SIZE / 2));
+        title.setForeground(TITLE);
+        final JLabel hint = new JLabel("<html>Copy each group's weight and rules from the "
+                + "syllabus. Items count by points or equally.<br>Drop lowest removes your lowest "
+                + "marks as soon as they're graded, count best keeps your best N, and cap at 100% "
+                + "stops bonus marks going over.</html>");
+        hint.setForeground(MUTED);
+        final JPanel heading = transparent(new BorderLayout(0, GAP / 2));
+        heading.add(title, BorderLayout.NORTH);
+        heading.add(hint, BorderLayout.CENTER);
+
+        final Card card = new Card(new BorderLayout(0, GAP * 2));
+        card.add(heading, BorderLayout.NORTH);
+        card.add(new JScrollPane(table), BorderLayout.CENTER);
+        return card;
     }
 
-    private JComponent buildResults() {
-        gradeLabel.setFont(gradeLabel.getFont().deriveFont(Font.BOLD, GRADE_SIZE));
-        detailLabel.setForeground(MUTED);
-        errorLabel.setForeground(ERROR);
-        return stack(calculateButton, errorLabel, gradeLabel, detailLabel);
+    private static JComponent kpi(String name, JLabel value) {
+        final Card card = new Card(new BorderLayout(0, GAP / 2));
+        card.add(caption(name), BorderLayout.NORTH);
+        card.add(value, BorderLayout.CENTER);
+        return card;
     }
 
-    private static JComponent stack(JComponent... components) {
-        final JPanel panel = new JPanel();
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        for (JComponent component : components) {
-            component.setAlignmentX(Component.LEFT_ALIGNMENT);
-            panel.add(component);
-            panel.add(Box.createVerticalStrut(GAP));
-        }
+    private static JLabel caption(String text) {
+        final JLabel label = new JLabel(text);
+        label.setForeground(MUTED);
+        label.setFont(label.getFont().deriveFont(Font.BOLD, CAPTION_SIZE));
+        return label;
+    }
+
+    private static JLabel valueLabel() {
+        final JLabel label = new JLabel(NO_VALUE);
+        label.setForeground(TITLE);
+        label.setFont(label.getFont().deriveFont(Font.BOLD, VALUE_SIZE));
+        return label;
+    }
+
+    private static JPanel transparent(LayoutManager layout) {
+        final JPanel panel = new JPanel(layout);
+        panel.setOpaque(false);
         return panel;
     }
 
@@ -250,17 +291,19 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     }
 
     private void showMessages(GradeCalculatorState state) {
-        gradeLabel.setText(orSpace(state.getGradeText()));
-        detailLabel.setText(orSpace(state.getDetailText()));
-        errorLabel.setText(orSpace(state.getErrorMessage()));
+        gradeLabel.setText(orDefault(state.getGradeText(), NO_VALUE));
+        gradedLabel.setText(orDefault(state.getGradedText(), NO_VALUE));
+        groupsLabel.setText(orDefault(state.getGroupsText(), NO_VALUE));
+        detailLabel.setText(orDefault(state.getDetailText(), " "));
+        errorLabel.setText(orDefault(state.getErrorMessage(), " "));
     }
 
     /**
-     * Returns the text, or a space if it is empty, so labels keep their height.
+     * Returns the text, or the fallback if it is empty, so labels keep their height.
      */
-    private static String orSpace(String text) {
+    private static String orDefault(String text, String fallback) {
         if (text.isEmpty()) {
-            return " ";
+            return fallback;
         }
         return text;
     }
@@ -279,6 +322,14 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
 
     JLabel getGradeLabel() {
         return gradeLabel;
+    }
+
+    JLabel getGradedLabel() {
+        return gradedLabel;
+    }
+
+    JLabel getGroupsLabel() {
+        return groupsLabel;
     }
 
     JLabel getDetailLabel() {

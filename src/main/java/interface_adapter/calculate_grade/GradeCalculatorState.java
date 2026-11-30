@@ -13,6 +13,8 @@ public class GradeCalculatorState {
     private String courseName = "";
     private List<GroupRowState> rows = List.of();
     private String gradeText = "";
+    private String gradedText = "";
+    private String groupsText = "";
     private String detailText = "";
     private String errorMessage = "";
 
@@ -62,6 +64,32 @@ public class GradeCalculatorState {
 
     public void setGradeText(String gradeText) {
         this.gradeText = gradeText;
+    }
+
+    /**
+     * Returns how much of the course is graded, for example "70%".
+     *
+     * @return the text, or empty if there is no saved scheme
+     */
+    public String getGradedText() {
+        return gradedText;
+    }
+
+    public void setGradedText(String gradedText) {
+        this.gradedText = gradedText;
+    }
+
+    /**
+     * Returns how many groups the course has and how many are graded.
+     *
+     * @return the text, for example "4 groups · 3 graded"
+     */
+    public String getGroupsText() {
+        return groupsText;
+    }
+
+    public void setGroupsText(String groupsText) {
+        this.groupsText = groupsText;
     }
 
     public String getDetailText() {

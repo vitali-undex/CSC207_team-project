@@ -61,6 +61,10 @@ public final class DeadlineCalendarMain {
         final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
         toolbar.setBorder(BorderFactory.createEmptyBorder(10, 22, 0, 22));
         final JButton connect = new JButton("Connect Quercus");
+        connect.putClientProperty("FlatLaf.style", "background: #4F46E5; foreground: #FFFFFF; "
+                + "borderWidth: 0; focusWidth: 0; font: bold; margin: 6,16,6,16");
+        content.setOpaque(false);
+        toolbar.setOpaque(false);
         toolbar.add(connect);
         content.add(toolbar, BorderLayout.NORTH);
         content.add(builder.buildPreview(clock), BorderLayout.CENTER);

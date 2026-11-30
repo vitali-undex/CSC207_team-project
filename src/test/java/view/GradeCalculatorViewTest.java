@@ -101,17 +101,19 @@ class GradeCalculatorViewTest {
             typeWeights(view, "20", "30", "20", "30");
             view.getCalculateButton().doClick();
 
-            assertEquals("Current grade: 81.33%", view.getGradeLabel().getText());
+            assertEquals("81.33%", view.getGradeLabel().getText());
             assertEquals("Based on 70% of the course graded so far. Weights saved.", view.getDetailLabel().getText());
+            assertEquals("70%", view.getGradedLabel().getText());
+            assertEquals("4 groups · 3 graded", view.getGroupsLabel().getText());
 
             JTable table = view.getTable();
             table.setValueAt(new Choice("equal", "Equally"), 0, AVERAGING_COLUMN);
             view.getCalculateButton().doClick();
-            assertEquals("Current grade: 80.14%", view.getGradeLabel().getText());
+            assertEquals("80.14%", view.getGradeLabel().getText());
 
             table.setValueAt("1", 0, DROP_COLUMN);
             view.getCalculateButton().doClick();
-            assertEquals("Current grade: 82.29%", view.getGradeLabel().getText());
+            assertEquals("82.29%", view.getGradeLabel().getText());
             assertEquals("90%", table.getValueAt(0, AVERAGE_COLUMN));
 
             GradeCalculatorView reopened = openDemo();
@@ -119,7 +121,7 @@ class GradeCalculatorViewTest {
             assertEquals("20", reopenedTable.getValueAt(0, WEIGHT_COLUMN));
             assertEquals("1", reopenedTable.getValueAt(0, DROP_COLUMN));
             assertEquals("Equally", reopenedTable.getValueAt(0, AVERAGING_COLUMN).toString());
-            assertEquals("Current grade: 82.29%", reopened.getGradeLabel().getText());
+            assertEquals("82.29%", reopened.getGradeLabel().getText());
             assertEquals("Based on 70% of the course graded so far. Using the weights you saved.",
                     reopened.getDetailLabel().getText());
         });
@@ -134,7 +136,7 @@ class GradeCalculatorViewTest {
 
             table.setValueAt("4", 0, KEEP_BEST_COLUMN);
             view.getCalculateButton().doClick();
-            assertEquals("Current grade: 81.33%", view.getGradeLabel().getText());
+            assertEquals("81.33%", view.getGradeLabel().getText());
             assertEquals("4", table.getValueAt(0, KEEP_BEST_COLUMN));
 
             table.setValueAt("1", 0, DROP_COLUMN);
@@ -143,7 +145,7 @@ class GradeCalculatorViewTest {
 
             table.setValueAt("", 0, KEEP_BEST_COLUMN);
             view.getCalculateButton().doClick();
-            assertEquals("Current grade: 82.29%", view.getGradeLabel().getText());
+            assertEquals("82.29%", view.getGradeLabel().getText());
         });
     }
 
@@ -158,13 +160,13 @@ class GradeCalculatorViewTest {
 
             typeWeights(view, "25", "10", "15", "15", "35");
             view.getCalculateButton().doClick();
-            assertEquals("Current grade: 86.46%", view.getGradeLabel().getText());
+            assertEquals("86.46%", view.getGradeLabel().getText());
 
             table.setValueAt(true, 1, CAP_COLUMN);
             view.getCalculateButton().doClick();
             assertEquals("100%", table.getValueAt(1, AVERAGE_COLUMN));
             assertEquals(true, table.getValueAt(1, CAP_COLUMN));
-            assertEquals("Current grade: 84.92%", view.getGradeLabel().getText());
+            assertEquals("84.92%", view.getGradeLabel().getText());
         });
     }
 
@@ -177,7 +179,7 @@ class GradeCalculatorViewTest {
 
             assertEquals("The weights add up to 95%. They need to add up to 100% (5% missing).",
                     view.getErrorLabel().getText());
-            assertEquals(" ", view.getGradeLabel().getText());
+            assertEquals("—", view.getGradeLabel().getText());
             assertEquals("25", view.getTable().getValueAt(3, WEIGHT_COLUMN));
         });
     }
@@ -194,7 +196,7 @@ class GradeCalculatorViewTest {
             view.getCalculateButton().doClick();
 
             assertFalse(table.isEditing());
-            assertEquals("Current grade: 81.33%", view.getGradeLabel().getText());
+            assertEquals("81.33%", view.getGradeLabel().getText());
         });
     }
 
@@ -215,7 +217,7 @@ class GradeCalculatorViewTest {
             assertEquals("Problem sets", table.getValueAt(0, GROUP_COLUMN));
             typeWeights(view, "30", "30", "40");
             view.getCalculateButton().doClick();
-            assertEquals("No grade yet", view.getGradeLabel().getText());
+            assertEquals("—", view.getGradeLabel().getText());
             assertEquals("Nothing with a weight has been graded yet. Weights saved.", view.getDetailLabel().getText());
         });
     }

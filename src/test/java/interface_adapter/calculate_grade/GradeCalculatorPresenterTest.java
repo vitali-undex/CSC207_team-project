@@ -67,6 +67,7 @@ class GradeCalculatorPresenterTest {
         assertEquals("Course One", state.getCourseName());
         assertEquals("", state.getGradeText());
         assertEquals(GradeCalculatorPresenter.ENTER_WEIGHTS_MESSAGE, state.getDetailText());
+        assertEquals("", state.getGradedText());
         assertEquals(List.of(new Choice("points", "By points"), new Choice("equal", "Equally")),
                 state.getAveragingChoices());
 
@@ -93,7 +94,9 @@ class GradeCalculatorPresenterTest {
     void courseWithASavedSchemeShowsItsGrade() {
         presenter.prepareCourseView(breakdown(true, 72.8, 50));
 
-        assertEquals("Current grade: 72.8%", viewModel.getState().getGradeText());
+        assertEquals("72.8%", viewModel.getState().getGradeText());
+        assertEquals("50%", viewModel.getState().getGradedText());
+        assertEquals("2 groups · 1 graded", viewModel.getState().getGroupsText());
         assertEquals("Based on 50% of the course graded so far. Using the weights you saved.",
                 viewModel.getState().getDetailText());
     }
@@ -102,7 +105,7 @@ class GradeCalculatorPresenterTest {
     void successShowsTheGradeRoundedToTwoPlaces() {
         presenter.prepareSuccessView(breakdown(true, 5760.0 / 70, 70));
 
-        assertEquals("Current grade: 82.29%", viewModel.getState().getGradeText());
+        assertEquals("82.29%", viewModel.getState().getGradeText());
         assertEquals("Based on 70% of the course graded so far. Weights saved.", viewModel.getState().getDetailText());
         assertEquals("", viewModel.getState().getErrorMessage());
     }
@@ -111,7 +114,7 @@ class GradeCalculatorPresenterTest {
     void successWithNothingGradedSaysNoGradeYet() {
         presenter.prepareSuccessView(breakdown(true, null, 0));
 
-        assertEquals("No grade yet", viewModel.getState().getGradeText());
+        assertEquals("", viewModel.getState().getGradeText());
         assertEquals("Nothing with a weight has been graded yet. Weights saved.", viewModel.getState().getDetailText());
     }
 
@@ -143,6 +146,8 @@ class GradeCalculatorPresenterTest {
         assertEquals("", state.getCourseName());
         assertEquals("", state.getGradeText());
         assertEquals("Couldn't load your grades.", state.getErrorMessage());
+        assertEquals("", state.getGradedText());
+        assertEquals("", state.getGroupsText());
         assertEquals(List.of(GradeCalculatorViewModel.STATE_PROPERTY), events);
     }
 

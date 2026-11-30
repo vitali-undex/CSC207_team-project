@@ -57,23 +57,23 @@ public class GradeCalculatorPresenter implements CalculateGradeOutputBoundary {
     @Override
     public void prepareCourseView(CalculateGradeOutputData outputData) {
         if (outputData.isSchemeSaved()) {
-            showBreakdown(outputData, gradeText(outputData),
-                    basisText(outputData) + " Using the weights you saved.");
+            showBreakdown(outputData, basisText(outputData) + " Using the weights you saved.");
         }
         else {
-            showBreakdown(outputData, "", ENTER_WEIGHTS_MESSAGE);
+            showBreakdown(outputData, ENTER_WEIGHTS_MESSAGE);
         }
     }
 
     @Override
     public void prepareSuccessView(CalculateGradeOutputData outputData) {
-        showBreakdown(outputData, gradeText(outputData), basisText(outputData) + " Weights saved.");
+        showBreakdown(outputData, basisText(outputData) + " Weights saved.");
     }
 
     @Override
     public void prepareFailView(String errorMessage) {
         final GradeCalculatorState state = viewModel.getState();
         state.setGradeText("");
+        state.setGradedText("");
         state.setDetailText("");
         state.setErrorMessage(errorMessage);
         viewModel.setState(state);
@@ -87,20 +87,25 @@ public class GradeCalculatorPresenter implements CalculateGradeOutputBoundary {
         state.setCourseName("");
         state.setRows(List.of());
         state.setGradeText("");
+        state.setGradedText("");
+        state.setGroupsText("");
         state.setDetailText("");
         state.setErrorMessage(errorMessage);
         viewModel.setState(state);
         viewModel.firePropertyChanged(GradeCalculatorViewModel.STATE_PROPERTY);
     }
 
-    private void showBreakdown(CalculateGradeOutputData outputData, String gradeText,
-                               String detailText) {
+    private void showBreakdown(CalculateGradeOutputData outputData, String detailText) {
         final List<Choice> averagingChoices = new ArrayList<>();
         for (AveragingOption option : outputData.getAveragingOptions()) {
             averagingChoices.add(new Choice(option.getId(), option.getName()));
         }
         final List<GroupRowState> rows = new ArrayList<>();
+        int gradedGroups = 0;
         for (GroupResult group : outputData.getGroups()) {
+            if (group.getGradedCount() > 0) {
+                gradedGroups++;
+            }
             final GroupSettings settings = group.getSettings();
             rows.add(new GroupRowState(group.getGroupId(), group.getName(),
                     numberFormat.format(settings.getWeightPercent()),
@@ -114,7 +119,9 @@ public class GradeCalculatorPresenter implements CalculateGradeOutputBoundary {
         state.setCourseName(outputData.getCourseName());
         state.setAveragingChoices(averagingChoices);
         state.setRows(rows);
-        state.setGradeText(gradeText);
+        state.setGradeText(gradeText(outputData));
+        state.setGradedText(gradedText(outputData));
+        state.setGroupsText(rows.size() + " groups · " + gradedGroups + " graded");
         state.setDetailText(detailText);
         state.setErrorMessage("");
         viewModel.setState(state);
@@ -146,9 +153,16 @@ public class GradeCalculatorPresenter implements CalculateGradeOutputBoundary {
 
     private String gradeText(CalculateGradeOutputData outputData) {
         if (outputData.getWeightedGrade() == null) {
-            return "No grade yet";
+            return "";
         }
-        return "Current grade: " + numberFormat.format(outputData.getWeightedGrade()) + "%";
+        return numberFormat.format(outputData.getWeightedGrade()) + "%";
+    }
+
+    private String gradedText(CalculateGradeOutputData outputData) {
+        if (!outputData.isSchemeSaved()) {
+            return "";
+        }
+        return numberFormat.format(outputData.getGradedWeight()) + "%";
     }
 
     private String basisText(CalculateGradeOutputData outputData) {

@@ -33,6 +33,12 @@
             <artifactId>flatlaf</artifactId>
             <version>3.5.4</version>
         </dependency>
+        <!-- Inter, the font most SaaS apps use, packaged for FlatLaf. -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf-fonts-inter</artifactId>
+            <version>4.0</version>
+        </dependency>
     </dependencies>
 
     <build>
