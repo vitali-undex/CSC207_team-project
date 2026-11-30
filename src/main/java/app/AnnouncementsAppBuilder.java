@@ -21,6 +21,16 @@ public final class AnnouncementsAppBuilder {
 
     /** Creates every object for the use case and returns a ready-to-show frame. */
     public static JFrame build() {
+        final JFrame frame = new JFrame("Quercus Announcements");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setSize(720, 420);
+        frame.setLocationRelativeTo(null);
+        frame.add(buildView());
+        return frame;
+    }
+
+    /** Creates every object for the use case and returns the loaded announcements view. */
+    public static AnnouncementsView buildView() {
         final ReadAnnouncementsDataAccessInterface dataAccess =
                 new DemoAnnouncementsDataAccessObject();
         final AnnouncementsViewModel viewModel = new AnnouncementsViewModel();
@@ -37,12 +47,6 @@ public final class AnnouncementsAppBuilder {
 
         final AnnouncementsView view = new AnnouncementsView(controller, viewModel);
         controller.load();
-
-        final JFrame frame = new JFrame("Quercus Announcements");
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(720, 420);
-        frame.setLocationRelativeTo(null);
-        frame.add(view);
-        return frame;
+        return view;
     }
 }

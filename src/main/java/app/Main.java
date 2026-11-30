@@ -2,13 +2,16 @@ package app;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import javax.swing.UnsupportedLookAndFeelException;
+import java.awt.Dimension;
 
 /**
- * Starts the app.
+ * Starts the app: one window with a tab per use case.
  */
 public class Main {
+
+    private static final int WIDTH = 1240;
+    private static final int HEIGHT = 800;
+    private static final Dimension MINIMUM_SIZE = new Dimension(980, 680);
 
     /**
      * Builds the main window and shows it.
@@ -17,30 +20,24 @@ public class Main {
      */
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
-            useSystemLookAndFeel();
+            AppTheme.install();
 
             final AppBuilder appBuilder = new AppBuilder();
             final JFrame application = appBuilder
+                    .addCalendarView()
+                    .addGradeCalculatorView()
                     .addTasksView()
                     .addAddTaskUseCase()
                     .addCompleteTaskUseCase()
                     .addDeleteTaskUseCase()
                     .addViewTasksUseCase()
+                    .addAnnouncementsView()
                     .build();
 
-            application.pack();
+            application.setMinimumSize(MINIMUM_SIZE);
+            application.setSize(WIDTH, HEIGHT);
             application.setLocationRelativeTo(null);
             application.setVisible(true);
         });
-    }
-
-    /** Makes the window look like the rest of the operating system, if it can. */
-    private static void useSystemLookAndFeel() {
-        try {
-            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-        }
-        catch (ReflectiveOperationException | UnsupportedLookAndFeelException exception) {
-            // Keep Swing's default look.
-        }
     }
 }
