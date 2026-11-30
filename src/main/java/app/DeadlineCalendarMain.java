@@ -12,6 +12,7 @@ import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.net.URI;
@@ -38,38 +39,51 @@ public final class DeadlineCalendarMain {
     }
 
     private static void openWindow() {
-        final Clock clock = Clock.system(ZoneId.of("America/Toronto"));
-        final CalendarAppBuilder builder = new CalendarAppBuilder();
         final JFrame frame = new JFrame("Quercus Course Tracker · Calendar");
-        final JPanel content = new JPanel(new BorderLayout());
-        final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-        toolbar.setBorder(BorderFactory.createEmptyBorder(10, 22, 0, 22));
-        final JButton connect = new JButton("Connect Quercus");
-        toolbar.add(connect);
-        content.add(toolbar, BorderLayout.NORTH);
-        content.add(builder.buildPreview(clock), BorderLayout.CENTER);
-        connect.addActionListener(event -> {
-            final String token = promptForToken(frame);
-            if (token != null && !token.isBlank()) {
-                connectCalendar(frame, content, clock, builder, token);
-            }
-        });
-
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setContentPane(content);
+        frame.setContentPane(createCalendarPanel());
         frame.setMinimumSize(new Dimension(950, 630));
         frame.setSize(1240, 770);
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
+    }
+
+    /**
+     * Creates the calendar with its Connect Quercus button, ready for a window or a tab.
+     * If CANVAS_API_TOKEN is set, it connects straight away.
+     *
+     * @return the calendar panel
+     */
+    public static JPanel createCalendarPanel() {
+        final Clock clock = Clock.system(ZoneId.of("America/Toronto"));
+        final CalendarAppBuilder builder = new CalendarAppBuilder();
+        final JPanel content = new JPanel(new BorderLayout());
+        final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+        toolbar.setBorder(BorderFactory.createEmptyBorder(10, 22, 0, 22));
+        final JButton connect = new JButton("Connect Quercus");
+        connect.putClientProperty("FlatLaf.style", "background: #4F46E5; foreground: #FFFFFF; "
+                + "borderWidth: 0; focusWidth: 0; font: bold; margin: 6,16,6,16");
+        content.setOpaque(false);
+        toolbar.setOpaque(false);
+        toolbar.add(connect);
+        content.add(toolbar, BorderLayout.NORTH);
+        content.add(builder.buildPreview(clock), BorderLayout.CENTER);
+        connect.addActionListener(event -> {
+            final String token = promptForToken(content);
+            if (token != null && !token.isBlank()) {
+                connectCalendar(content, content, clock, builder, token);
+            }
+        });
 
         final String configuredToken = System.getenv("CANVAS_API_TOKEN");
         if (configuredToken != null && !configuredToken.isBlank()) {
-            SwingUtilities.invokeLater(() -> connectCalendar(frame, content, clock, builder,
+            SwingUtilities.invokeLater(() -> connectCalendar(content, content, clock, builder,
                     configuredToken.strip()));
         }
+        return content;
     }
 
-    private static void connectCalendar(JFrame frame, JPanel content, Clock clock,
+    private static void connectCalendar(Component frame, JPanel content, Clock clock,
                                         CalendarAppBuilder builder, String token) {
         final URI origin;
         try {
@@ -103,7 +117,7 @@ public final class DeadlineCalendarMain {
         calendar.open(previous.getSelectedDate());
     }
 
-    private static String promptForToken(JFrame frame) {
+    private static String promptForToken(Component frame) {
         final JPasswordField field = new JPasswordField(28);
         field.getAccessibleContext().setAccessibleName("Quercus access token");
         final int answer = JOptionPane.showConfirmDialog(frame,
