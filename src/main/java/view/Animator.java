@@ -3,7 +3,7 @@ package view;
 import java.util.function.DoubleConsumer;
 
 /**
- * Plays one short animation. The shared {@link FrameClock} calls the frame about 60 times a
+ * Plays one short animation. The shared {@link FrameClock} calls the frame about 64 times a
  * second with the eased progress from 0 to 1, so every frame runs on the Swing thread, may change
  * components, and lands on the same tick as every other running animation. Views only say what
  * each frame looks like.

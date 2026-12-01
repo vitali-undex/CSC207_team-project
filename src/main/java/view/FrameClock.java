@@ -12,8 +12,12 @@ import java.util.Set;
  */
 final class FrameClock {
 
-    /** How often the clock ticks: about 60 times a second. */
-    static final int FRAME_MILLIS = 16;
+    /**
+     * How often the clock asks to tick. It stays under Windows' 15.6 ms timer tick, so Windows
+     * ticks it about 64 times a second; with 16 ms it would wait for two ticks and run at about
+     * 32. Systems with finer timers tick it about 83 times a second.
+     */
+    static final int FRAME_MILLIS = 12;
 
     private static final FrameClock SHARED = new FrameClock();
 

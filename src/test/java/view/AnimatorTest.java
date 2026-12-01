@@ -88,6 +88,16 @@ class AnimatorTest {
     }
 
     @Test
+    void aFrameFitsInOneWindowsTimerTick() {
+        // Windows wakes timers every 15.625 ms, so a longer delay waits for two of its ticks
+        // and animations drop to about 32 frames a second.
+        final double windowsTimerTick = 15.625;
+
+        assertTrue(FrameClock.FRAME_MILLIS < windowsTimerTick,
+                "FRAME_MILLIS " + FrameClock.FRAME_MILLIS + " ms needs two Windows timer ticks");
+    }
+
+    @Test
     void theClockStopsWhenNoAnimationIsRunning() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             final Animator cancelled = Animator.play(10_000, Easing.LINEAR, value -> { });
