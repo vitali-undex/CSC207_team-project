@@ -246,6 +246,25 @@ public class AppShell extends JPanel {
     }
 
     /**
+     * Draws one transition frame on graphics that work in device pixels: the page background,
+     * then the frame's picture at its opacity and offset.
+     *
+     * @param g            graphics in device pixels, with no scale
+     * @param deviceWidth  the width to fill, in device pixels
+     * @param deviceHeight the height to fill, in device pixels
+     * @param frame        which picture to draw, how opaque and how far below its place
+     * @param outgoing     the picture of the old page
+     * @param incoming     the picture of the new page
+     */
+    static void drawFrame(Graphics2D g, int deviceWidth, int deviceHeight, FadeThrough frame,
+                          BufferedImage outgoing, BufferedImage incoming) {
+        g.setColor(PAGE);
+        g.fillRect(0, 0, deviceWidth, deviceHeight);
+        g.setComposite(AlphaComposite.SrcOver.derive(frame.getOpacity()));
+        g.drawImage(frame.showsIncoming() ? incoming : outgoing, 0, frame.getOffsetY(), null);
+    }
+
+    /**
      * Fades the old page out, then the new page in while it rises into place (see
      * {@link FadeThrough}). Both pages are pictures taken once, and each frame draws one of them
      * at 1:1 device pixels without painting the live page, so a frame costs one blend. A JLayer
@@ -258,12 +277,25 @@ public class AppShell extends JPanel {
         private double progress = 1;
         private Animator animator;
 
-        /** Takes a picture of the page about to be replaced, ending any transition first. */
+        /**
+         * Takes a picture of what is on screen before the page changes. If a transition is still
+         * playing, that is its current frame, so a fast second click doesn't jump.
+         */
         void captureOutgoing(JComponent area) {
-            if (animator != null) {
-                animator.finish();
+            if (animator != null && animator.isRunning() && outgoing != null && incoming != null) {
+                final BufferedImage current = new BufferedImage(outgoing.getWidth(),
+                        outgoing.getHeight(), BufferedImage.TYPE_INT_RGB);
+                final Graphics2D g = current.createGraphics();
+                drawFrame(g, current.getWidth(), current.getHeight(), FadeThrough.at(progress,
+                        deviceScale(area.getGraphicsConfiguration()).getScaleY()), outgoing,
+                        incoming);
+                g.dispose();
+                animator.cancel();
+                outgoing = current;
             }
-            outgoing = snapshot(area);
+            else {
+                outgoing = snapshot(area);
+            }
         }
 
         /** Takes a picture of the page now showing and plays the fade-through to it. */
@@ -295,11 +327,9 @@ public class AppShell extends JPanel {
             // Keep the position, drop the scale: the pictures are already at device resolution.
             g.setTransform(AffineTransform.getTranslateInstance(transform.getTranslateX(),
                     transform.getTranslateY()));
-            g.setColor(PAGE);
-            g.fillRect(0, 0, deviceSize(layer.getWidth(), transform.getScaleX()),
-                    deviceSize(layer.getHeight(), transform.getScaleY()));
-            g.setComposite(AlphaComposite.SrcOver.derive(frame.getOpacity()));
-            g.drawImage(frame.showsIncoming() ? incoming : outgoing, 0, frame.getOffsetY(), null);
+            drawFrame(g, deviceSize(layer.getWidth(), transform.getScaleX()),
+                    deviceSize(layer.getHeight(), transform.getScaleY()), frame, outgoing,
+                    incoming);
             g.dispose();
         }
     }
