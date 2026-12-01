@@ -12,9 +12,11 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingWorker;
 import java.awt.BorderLayout;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.concurrent.ExecutionException;
 
 /** The Announcements tab: a list of announcements with the selected one's full text. */
 public final class AnnouncementsView extends JPanel {
@@ -23,6 +25,8 @@ public final class AnnouncementsView extends JPanel {
 
     private final transient ReadAnnouncementsController controller;
     private final AnnouncementsViewModel viewModel;
+    private final boolean backgroundDataAccess;
+    private final JButton refresh = new JButton("Refresh");
     private final DefaultListModel<AnnouncementSummary> listModel = new DefaultListModel<>();
     private final JList<AnnouncementSummary> list = new JList<>(listModel);
     private final JTextArea body = new JTextArea();
@@ -30,8 +34,16 @@ public final class AnnouncementsView extends JPanel {
     /** Builds the view and wires it to the controller and view model. */
     public AnnouncementsView(final ReadAnnouncementsController controller,
                              final AnnouncementsViewModel viewModel) {
+        this(controller, viewModel, false);
+    }
+
+    /** Creates the view with optional background loading for network-backed sources. */
+    public AnnouncementsView(final ReadAnnouncementsController controller,
+                             final AnnouncementsViewModel viewModel,
+                             final boolean backgroundDataAccess) {
         this.controller = controller;
         this.viewModel = viewModel;
+        this.backgroundDataAccess = backgroundDataAccess;
 
         setLayout(new BorderLayout());
         buildComponents();
@@ -53,11 +65,47 @@ public final class AnnouncementsView extends JPanel {
                 new JScrollPane(list), new JScrollPane(body));
         split.setDividerLocation(260);
 
-        final JButton refresh = new JButton("Refresh");
-        refresh.addActionListener(event -> controller.load());
+        refresh.addActionListener(event -> loadAnnouncements());
 
         add(refresh, BorderLayout.NORTH);
         add(split, BorderLayout.CENTER);
+    }
+
+    /** Loads the announcements for the current connected account. */
+    public void open() {
+        loadAnnouncements();
+    }
+
+    private void loadAnnouncements() {
+        if (!backgroundDataAccess) {
+            controller.load();
+            return;
+        }
+        refresh.setEnabled(false);
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() {
+                controller.load();
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                }
+                catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    body.setText("Could not load announcements. Please try again.");
+                }
+                catch (ExecutionException exception) {
+                    body.setText("Could not load announcements. Please try again.");
+                }
+                finally {
+                    refresh.setEnabled(true);
+                }
+            }
+        }.execute();
     }
 
     private void refreshFromViewModel() {

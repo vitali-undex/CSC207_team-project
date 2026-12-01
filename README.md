@@ -15,8 +15,8 @@ A student connects the app to their Quercus account with a personal access token
 courses, the assignments in each course with their due dates and scores, and each course's announcements. It
 shows every deadline on a calendar, lists announcements from all courses together, and works out each course's
 current weighted grade from the grading scheme the student copies in from the syllabus. Students can also keep
-their own tasks, such as "study for the midterm", next to the Quercus deadlines. The app saves what it loads, so
-it still opens with the last known data when there is no internet connection.
+their own tasks, such as "study for the midterm", next to the Quercus deadlines. Calendar snapshots and grading
+schemes are stored locally; the connected account and access token remain in memory only.
 
 ## User stories
 
@@ -192,33 +192,32 @@ is never committed (see [Running the app](#running-the-app)).
 
 | Use case | Endpoint | Called successfully? |
 | --- | --- | --- |
-| 1 | `GET /users/self`, `GET /courses?enrollment_state=active` | Yes, from the command line (Nov 16). Not yet from Java. |
-| 2 | `GET /courses/:id/assignments` (uses `due_at`) | Yes, from the command line (Nov 16). Not yet from Java. |
-| 3 | `GET /courses/:id/assignment_groups?include[]=assignments&include[]=submission` | Not yet. Use case 3 runs on made-up demo courses until use case 1 can connect Quercus. |
-| 4 | `GET /announcements?context_codes[]=course_:id` | Yes, from the command line (Nov 16). Not yet from Java. |
+| 1 | `GET /users/self`, `GET /courses?enrollment_state=active` | Yes, through the Connect Quercus use case. |
+| 2 | `GET /courses/:id/assignments` (uses `due_at`) | Yes, through the calendar adapter. |
+| 3 | `GET /courses/:id/assignment_groups?include[]=assignments&include[]=submission` | Yes, through the grade adapter after connecting. |
+| 4 | `GET /announcements?context_codes[]=course_:id` | Yes, through the announcements adapter after connecting. |
 | 5 | None — tasks are stored locally | — |
 
 ## Data persistence
 
-The app saves its data as JSON files in a folder in the user's home directory (`~/.quercus-tracker/`), never in
-the repo:
+The app saves local feature data as JSON files in the user's home directory (`~/.quercus-tracker/`), never in
+the repo. The student identity, active course list, and bearer token are runtime-only; the token is never serialized:
 
-- the connected account and course list (use case 1)
-- the last loaded deadlines, scores and announcements, so the app works offline (use cases 2–4)
-- grading schemes (use case 3, done: `grading-schemes.json`, one entry per course) and read markers (use case 4)
-- tasks (use case 5)
+- cached calendar snapshots (use case 2)
+- grading schemes (use case 3, `grading-schemes.json`, one entry per course)
+- tasks (use case 5; currently held in memory)
 
-The final demo should show both saving and loading: close the app, reopen it offline, and the data is still there.
+Announcements and the connected account are not persisted by the current connection flow.
 
 ## Architecture
 
 The code follows Clean Architecture, as in the `ca-login` lab code:
 
 - Packages: `entity`, `use_case.<use case>`, `interface_adapter.<use case>`, `view`, `data_access`, `app`.
-- Each use case defines its own small data access interface. One `CanvasApiDataAccessObject` implements the
-  interfaces that need Quercus, and one JSON file DAO implements the ones that need local storage. That keeps
-  each interactor depending only on the methods it calls (ISP), and on interfaces rather than on Quercus or files
-  (DIP).
+- Each use case defines its own small data access interface. `CanvasHttpTransport` centralizes authenticated HTTP,
+  timeouts, response handling, and safe pagination; separate account, calendar, grade, and announcement adapters
+  map Canvas responses into their feature ports. This keeps interactors dependent on interfaces rather than Canvas
+  or files (DIP).
 - `app.AppBuilder` creates every object and passes the dependencies in through constructors.
 - The main window is `view.AppShell`: a sidebar with one page per use case, each page built by its own
   `AppBuilder.add...View` method. `app.AppTheme` sets the look (FlatLaf with the Inter font), so restyling the app
@@ -294,7 +293,8 @@ From the Quercus project timeline:
 
 1. Open the project in IntelliJ as a Maven project, using Java 11 or newer.
 2. Create a Quercus access token: Quercus → Account → Settings → **New access token**.
-3. Run `app.Main`, choose **Connect Quercus**, and paste the token.
+3. Run `app.Main` and choose **Connect Quercus** in the shared app header. Enter the Canvas origin (defaults to
+   `https://q.utoronto.ca`) and paste the token; the token is kept in memory only.
 
 To try the grade calculator (use case 3) on its own, run `app.GradeCalculatorMain`. It uses made-up demo courses,
 so no token is needed, and saves the weights you enter to `~/.quercus-tracker/grading-schemes.json`. Delete that file
@@ -303,8 +303,7 @@ to start the demo fresh.
 For command-line experiments with the API, copy `.env.example` to `.env` and fill it in. `.env` is ignored by git
 — never commit a token.
 
-**Current state:** `app.Main` opens one window with a sidebar page per finished use case: **Calendar** (use
-case 2, live Quercus after Connect Quercus), **Grades** (use case 3, demo courses), **Tasks** (use case 5, kept in
-memory, so they are gone after the app closes) and **Announcements** (use case 4, demo posts). Connect Quercus
-(use case 1) has its own button on the Calendar page for now. Run the unit tests with `mvn test`, or Checkstyle and
-the tests together with `mvn verify`.
+**Current state:** `app.Main` opens one window with **Calendar**, **Grades**, **Announcements**, and **Tasks** pages.
+Connecting a Quercus account refreshes the first three from its active courses; tasks remain local and in memory.
+The standalone calendar launcher uses the same connection flow. Run tests with `mvn test`, or Checkstyle and tests
+together with `mvn verify`.
