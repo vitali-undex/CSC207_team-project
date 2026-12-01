@@ -75,4 +75,18 @@ class AnimatorTest {
         assertTrue(Easing.EASE_IN_OUT_CUBIC.apply(0.25) < 0.25);
         assertTrue(Easing.EASE_IN_OUT_CUBIC.apply(0.75) > 0.75);
     }
+
+    @Test
+    void toastOffScreenShowsItsMessageAtOnce() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            final Toast toast = new Toast();
+            assertEquals(0, toast.getPreferredSize().width);
+
+            toast.showMessage("Added \"Lab 6\".");
+
+            assertEquals("Added \"Lab 6\".", toast.getMessage());
+            assertEquals(1.0, toast.getOpacity());
+            assertTrue(toast.getPreferredSize().width > 0);
+        });
+    }
 }

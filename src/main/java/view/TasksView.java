@@ -13,6 +13,7 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -25,6 +26,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerDateModel;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableCellRenderer;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -45,11 +47,20 @@ import java.util.List;
  * The "My tasks" tab (use case 5). A form for adding a task above a table of
  * every task. Ticking the Done box ticks a task off, and the Delete button
  * deletes the selected task. Overdue tasks are shown in red.
+ *
+ * <p>A new task's row glows and fades, a short notice says where it is on the
+ * calendar, and an error message shakes so the student notices it.
  */
 public class TasksView extends JPanel implements PropertyChangeListener {
 
     private static final Color OVERDUE_COLOR = new Color(190, 30, 30);
     private static final Color DONE_COLOR = Color.GRAY;
+    private static final Color GLOW_COLOR = new Color(0xC7D2FE);
+    private static final int GLOW_MILLIS = 1800;
+    private static final int SHAKE_MILLIS = 450;
+    private static final int SHAKE_DISTANCE = 8;
+    private static final int SHAKES = 3;
+    private static final double ERROR_FADE_SHARE = 0.4;
     private static final int DONE_COLUMN = 0;
     private static final int TITLE_COLUMN = 1;
     private static final int COURSE_COLUMN = 2;
@@ -64,10 +75,17 @@ public class TasksView extends JPanel implements PropertyChangeListener {
             new JSpinner(new SpinnerDateModel(new Date(), null, null, Calendar.DAY_OF_MONTH));
     private final JButton addButton = new JButton(TasksViewModel.ADD_BUTTON_LABEL);
     private final JLabel errorLabel = new JLabel(" ");
+    private final JPanel errorRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 
     private final TaskTableModel tableModel = new TaskTableModel();
     private final JTable table = new JTable(tableModel);
     private final JButton deleteButton = new JButton(TasksViewModel.DELETE_BUTTON_LABEL);
+    private final Toast toast = new Toast();
+
+    private String glowingTaskId = "";
+    private double glow;
+    private Animator glowAnimator;
+    private Animator shakeAnimator;
 
     private AddTaskController addTaskController;
     private CompleteTaskController completeTaskController;
@@ -115,10 +133,83 @@ public class TasksView extends JPanel implements PropertyChangeListener {
         if (TasksViewModel.TASK_ADDED.equals(evt.getPropertyName())) {
             titleField.setText("");
             titleField.requestFocusInWindow();
+            glowRow(state.getHighlightedTaskId());
+            if (!state.getNotice().isEmpty()) {
+                toast.showMessage(state.getNotice());
+            }
         }
         else if (TasksViewModel.PAST_DUE_QUESTION.equals(evt.getPropertyName())) {
             askToConfirmPastDueDate(state.getPastDueQuestion());
         }
+        else if (!state.getErrorMessage().isEmpty()) {
+            shakeError();
+        }
+    }
+
+    /** Returns the notice shown after a task was added; for tests. */
+    String getNotice() {
+        return toast.getMessage();
+    }
+
+    /**
+     * Makes the new task's row glow in the accent colour and fade back to white,
+     * scrolling to it first.
+     */
+    private void glowRow(String taskId) {
+        if (glowAnimator != null) {
+            glowAnimator.cancel();
+        }
+        glowingTaskId = taskId;
+        glow = 0;
+        for (int row = 0; row < tableModel.getRowCount(); row++) {
+            if (taskId.equals(tableModel.getRow(row).getId())) {
+                table.scrollRectToVisible(table.getCellRect(row, 0, true));
+            }
+        }
+        if (!taskId.isEmpty() && table.isShowing()) {
+            glowAnimator = Animator.play(GLOW_MILLIS, Easing.EASE_IN_OUT_CUBIC, value -> {
+                glow = 1 - value;
+                table.repaint();
+            });
+        }
+    }
+
+    /** Shakes the error message from side to side while it fades in. */
+    private void shakeError() {
+        if (shakeAnimator != null) {
+            shakeAnimator.finish();
+        }
+        if (errorRow.isShowing()) {
+            shakeAnimator = Animator.play(SHAKE_MILLIS, Easing.LINEAR, value -> {
+                final int offset = (int) Math.round(Math.sin(value * Math.PI * 2 * SHAKES)
+                        * SHAKE_DISTANCE * (1 - value));
+                errorRow.setBorder(BorderFactory.createEmptyBorder(0, SHAKE_DISTANCE + offset,
+                        0, 0));
+                final int alpha = (int) Math.round(Math.min(1, value / ERROR_FADE_SHARE) * 255);
+                errorLabel.setForeground(new Color(OVERDUE_COLOR.getRed(),
+                        OVERDUE_COLOR.getGreen(), OVERDUE_COLOR.getBlue(), alpha));
+                errorRow.revalidate();
+                errorRow.repaint();
+            });
+        }
+    }
+
+    /**
+     * Returns the background of a glowing row's cell, or null if the row isn't
+     * glowing.
+     */
+    private Color glowColor(int row, Color base) {
+        if (glow <= 0 || row >= tableModel.getRowCount()
+                || !glowingTaskId.equals(tableModel.getRow(row).getId())) {
+            return null;
+        }
+        return new Color(mix(GLOW_COLOR.getRed(), base.getRed()),
+                mix(GLOW_COLOR.getGreen(), base.getGreen()),
+                mix(GLOW_COLOR.getBlue(), base.getBlue()));
+    }
+
+    private int mix(int glowPart, int basePart) {
+        return (int) Math.round(glowPart * glow + basePart * (1 - glow));
     }
 
     private JPanel createForm() {
@@ -144,7 +235,7 @@ public class TasksView extends JPanel implements PropertyChangeListener {
         detailsRow.add(addButton);
 
         errorLabel.setForeground(OVERDUE_COLOR);
-        final JPanel errorRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        errorRow.setBorder(BorderFactory.createEmptyBorder(0, SHAKE_DISTANCE, 0, 0));
         errorRow.add(errorLabel);
 
         addButton.addActionListener(event -> addTask(false));
@@ -164,6 +255,8 @@ public class TasksView extends JPanel implements PropertyChangeListener {
         table.setRowHeight(24);
         table.getTableHeader().setReorderingAllowed(false);
         table.setDefaultRenderer(String.class, new TaskCellRenderer());
+        table.setDefaultRenderer(Boolean.class,
+                new GlowingRenderer(table.getDefaultRenderer(Boolean.class)));
         table.setPreferredScrollableViewportSize(new Dimension(680, 300));
 
         table.getColumnModel().getColumn(DONE_COLUMN).setMaxWidth(60);
@@ -182,7 +275,10 @@ public class TasksView extends JPanel implements PropertyChangeListener {
 
         final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         buttons.add(deleteButton);
-        return buttons;
+        final JPanel bottom = new JPanel(new BorderLayout());
+        bottom.add(toast, BorderLayout.WEST);
+        bottom.add(buttons, BorderLayout.EAST);
+        return bottom;
     }
 
     private void showState(TasksState state) {
@@ -348,13 +444,15 @@ public class TasksView extends JPanel implements PropertyChangeListener {
         }
     }
 
-    /** Shows overdue tasks in red and finished tasks in grey. */
+    /** Shows overdue tasks in red and finished tasks in grey, and a new task's glow. */
     private class TaskCellRenderer extends DefaultTableCellRenderer {
 
         @Override
         public Component getTableCellRendererComponent(JTable taskTable, Object value,
                                                        boolean isSelected, boolean hasFocus,
                                                        int row, int column) {
+            // Forget the last glow colour, which the renderer would otherwise keep.
+            setBackground(null);
             final Component cell = super.getTableCellRendererComponent(taskTable, value,
                     isSelected, hasFocus, row, column);
             if (!isSelected) {
@@ -367,6 +465,41 @@ public class TasksView extends JPanel implements PropertyChangeListener {
                 }
                 else {
                     cell.setForeground(taskTable.getForeground());
+                }
+                final Color glowing = glowColor(row, taskTable.getBackground());
+                if (glowing != null) {
+                    cell.setBackground(glowing);
+                }
+            }
+            return cell;
+        }
+    }
+
+    /** Adds a new task's glow to another renderer, for the Done column's tick boxes. */
+    private class GlowingRenderer implements TableCellRenderer {
+
+        private final TableCellRenderer renderer;
+        private Boolean opaqueWithoutGlow;
+
+        GlowingRenderer(TableCellRenderer renderer) {
+            this.renderer = renderer;
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable taskTable, Object value,
+                                                       boolean isSelected, boolean hasFocus,
+                                                       int row, int column) {
+            final Component cell = renderer.getTableCellRendererComponent(taskTable, value,
+                    isSelected, hasFocus, row, column);
+            if (cell instanceof JComponent) {
+                final JComponent component = (JComponent) cell;
+                if (opaqueWithoutGlow == null) {
+                    opaqueWithoutGlow = component.isOpaque();
+                }
+                final Color glowing = isSelected ? null : glowColor(row, taskTable.getBackground());
+                component.setOpaque(opaqueWithoutGlow || glowing != null);
+                if (glowing != null) {
+                    component.setBackground(glowing);
                 }
             }
             return cell;
