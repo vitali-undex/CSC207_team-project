@@ -1,34 +1,34 @@
 package app;
 
+import data_access.CanvasAccountDataAccessObject;
 import data_access.CanvasApiDataAccessObject;
+import data_access.CanvasConnectionManager;
+import data_access.CanvasOriginValidator;
 import data_access.JsonCalendarDataAccessObject;
+import interface_adapter.connect_quercus.ConnectQuercusController;
+import interface_adapter.connect_quercus.ConnectQuercusPresenter;
+import interface_adapter.connect_quercus.ConnectQuercusViewModel;
+import use_case.connect_quercus.ConnectQuercusDataAccessInterface;
+import use_case.connect_quercus.ConnectQuercusInputBoundary;
+import use_case.connect_quercus.ConnectQuercusInteractor;
+import use_case.connect_quercus.ConnectQuercusOutputBoundary;
+import use_case.connect_quercus.ConnectQuercusOutputData;
 import view.CalendarView;
+import view.ConnectQuercusView;
 
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
 import javax.swing.JFrame;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JPasswordField;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
-import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.net.URI;
 import java.net.http.HttpClient;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
-import java.util.Arrays;
-import java.util.Base64;
-import java.util.Locale;
 
-/** Standalone entry point until the shared account and main window are integrated. */
+/** Standalone entry point for the deadline calendar. */
 public final class DeadlineCalendarMain {
     private DeadlineCalendarMain() {
     }
@@ -48,112 +48,72 @@ public final class DeadlineCalendarMain {
         frame.setVisible(true);
     }
 
-    /**
-     * Creates the calendar with its Connect Quercus button, ready for a window or a tab.
-     * If CANVAS_API_TOKEN is set, it connects straight away.
-     *
-     * @return the calendar panel
-     */
+    /** Creates the standalone calendar with the shared Quercus connection flow. */
     public static JPanel createCalendarPanel() {
         final Clock clock = Clock.system(ZoneId.of("America/Toronto"));
         final CalendarAppBuilder builder = new CalendarAppBuilder();
+        final CanvasConnectionManager connectionManager = new CanvasConnectionManager();
         final JPanel content = new JPanel(new BorderLayout());
-        final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-        toolbar.setBorder(BorderFactory.createEmptyBorder(10, 22, 0, 22));
-        final JButton connect = new JButton("Connect Quercus");
-        connect.putClientProperty("FlatLaf.style", "background: #4F46E5; foreground: #FFFFFF; "
-                + "borderWidth: 0; focusWidth: 0; font: bold; margin: 6,16,6,16");
-        content.setOpaque(false);
-        toolbar.setOpaque(false);
-        toolbar.add(connect);
-        content.add(toolbar, BorderLayout.NORTH);
-        content.add(builder.buildPreview(clock), BorderLayout.CENTER);
-        connect.addActionListener(event -> {
-            final String token = promptForToken(content);
-            if (token != null && !token.isBlank()) {
-                connectCalendar(content, content, clock, builder, token);
+        final CalendarView preview = builder.buildPreview(clock);
+        final CalendarView[] activeCalendar = {preview};
+        content.add(preview, BorderLayout.CENTER);
+
+        final ConnectQuercusViewModel viewModel = new ConnectQuercusViewModel();
+        final ConnectQuercusPresenter screenPresenter =
+                new ConnectQuercusPresenter(viewModel, SwingUtilities::invokeLater);
+        final ConnectQuercusOutputBoundary presenter = new ConnectQuercusOutputBoundary() {
+            @Override
+            public void prepareSuccessView(ConnectQuercusOutputData account) {
+                screenPresenter.prepareSuccessView(account);
+                SwingUtilities.invokeLater(() -> {
+                    final CalendarView previous = activeCalendar[0];
+                    final CalendarView calendar = builder.build(
+                            new CanvasApiDataAccessObject(connectionManager, clock),
+                            new JsonCalendarDataAccessObject(
+                                    calendarCacheFile(account.getUserId())),
+                            clock);
+                    content.remove(previous);
+                    content.add(calendar, BorderLayout.CENTER);
+                    activeCalendar[0] = calendar;
+                    content.revalidate();
+                    content.repaint();
+                    calendar.open(previous.getSelectedDate());
+                });
             }
-        });
+
+            @Override
+            public void prepareFailView(String errorMessage) {
+                screenPresenter.prepareFailView(errorMessage);
+            }
+        };
+        final HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        final ConnectQuercusDataAccessInterface dataAccess =
+                new CanvasAccountDataAccessObject(client, connectionManager);
+        final ConnectQuercusInputBoundary interactor =
+                new ConnectQuercusInteractor(dataAccess, presenter);
+        final ConnectQuercusView connectView = new ConnectQuercusView(
+                new ConnectQuercusController(interactor), viewModel);
+        content.add(connectView, BorderLayout.NORTH);
 
         final String configuredToken = System.getenv("CANVAS_API_TOKEN");
         if (configuredToken != null && !configuredToken.isBlank()) {
-            SwingUtilities.invokeLater(() -> connectCalendar(content, content, clock, builder,
+            SwingUtilities.invokeLater(() -> connectView.connectWithCredentials(
+                    System.getenv().getOrDefault("CANVAS_BASE_URL", "https://q.utoronto.ca"),
                     configuredToken.strip()));
         }
         return content;
     }
 
-    private static void connectCalendar(Component frame, JPanel content, Clock clock,
-                                        CalendarAppBuilder builder, String token) {
-        final URI origin;
-        try {
-            final String address = System.getenv().getOrDefault(
-                    "CANVAS_BASE_URL", "https://q.utoronto.ca");
-            origin = canvasOrigin(address);
-        }
-        catch (IllegalArgumentException exception) {
-            JOptionPane.showMessageDialog(frame,
-                    "CANVAS_BASE_URL must be an HTTPS Canvas server address.",
-                    "Quercus Calendar", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        final HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build();
-        final CanvasApiDataAccessObject online =
-                new CanvasApiDataAccessObject(client, origin, token, clock);
-        final Path cacheFile = Path.of(System.getProperty("user.home"), ".quercus-tracker",
-                "deadlines-" + cacheKey(origin, token) + ".json");
-        final CalendarView calendar =
-                builder.build(online, new JsonCalendarDataAccessObject(cacheFile), clock);
-        final BorderLayout layout = (BorderLayout) content.getLayout();
-        final CalendarView previous = (CalendarView) layout.getLayoutComponent(BorderLayout.CENTER);
-        content.remove(previous);
-        content.add(calendar, BorderLayout.CENTER);
-        content.revalidate();
-        content.repaint();
-        calendar.open(previous.getSelectedDate());
-    }
-
-    private static String promptForToken(Component frame) {
-        final JPasswordField field = new JPasswordField(28);
-        field.getAccessibleContext().setAccessibleName("Quercus access token");
-        final int answer = JOptionPane.showConfirmDialog(frame,
-                new Object[]{"Paste your Quercus personal access token.", field},
-                "Connect Quercus", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        final char[] password = field.getPassword();
-        try {
-            return answer == JOptionPane.OK_OPTION ? new String(password).strip() : null;
-        }
-        finally {
-            Arrays.fill(password, '\0');
-            field.setText("");
-        }
-    }
-
     static URI canvasOrigin(String address) {
-        final URI uri = URI.create(address);
-        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                || uri.getUserInfo() != null
-                || uri.getQuery() != null || uri.getFragment() != null
-                || (!uri.getPath().isEmpty() && !"/".equals(uri.getPath()))) {
-            throw new IllegalArgumentException("Expected an HTTPS origin");
-        }
-        final String host = uri.getHost().toLowerCase(Locale.ROOT);
-        final int port = uri.getPort();
-        return URI.create("https://" + host + (port == -1 || port == 443 ? "" : ":" + port));
+        return CanvasOriginValidator.normalize(address);
     }
 
-    private static String cacheKey(URI origin, String token) {
-        try {
-            final byte[] identity = (origin + "\n" + token).getBytes(StandardCharsets.UTF_8);
-            final byte[] digest = MessageDigest.getInstance("SHA-256").digest(identity);
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
-        }
-        catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
+    private static Path calendarCacheFile(String userId) {
+        final String safeId = userId.replaceAll("[^A-Za-z0-9_-]", "_");
+        return Path.of(System.getProperty("user.home"), ".quercus-tracker",
+                "deadlines-" + safeId + ".json");
     }
 }
