@@ -6,8 +6,11 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JLayer;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
+import javax.swing.plaf.LayerUI;
+import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -17,13 +20,19 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsConfiguration;
 import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * The main window's frame: a dark sidebar with one item per page, and the
  * selected page on the right with its title and subtitle above it.
+ *
+ * <p>Changing page is animated: the sidebar's highlight slides to the new item,
+ * and the new page fades in over the old one while rising into place.
  */
 public class AppShell extends JPanel {
 
@@ -44,10 +53,16 @@ public class AppShell extends JPanel {
     private static final float TITLE_SIZE = 26f;
     private static final float APP_NAME_SIZE = 15f;
     private static final float SMALL_SIZE = 12f;
+    private static final int PAGE_TRANSITION_MILLIS = 260;
+    private static final int PAGE_RISE = 14;
+    private static final double OUTGOING_SHARE = 0.35;
+    private static final int HIGHLIGHT_SLIDE_MILLIS = 220;
 
     private final CardLayout pages = new CardLayout();
     private final JPanel pageArea = new JPanel(pages);
-    private final JPanel nav = new JPanel();
+    private final PageTransition transition = new PageTransition();
+    private final JLayer<JComponent> pageLayer = new JLayer<>(pageArea, transition);
+    private final NavPanel nav = new NavPanel();
     private final Map<String, NavItem> navItems = new LinkedHashMap<>();
     private String currentPage;
 
@@ -61,7 +76,7 @@ public class AppShell extends JPanel {
         super(new BorderLayout());
         pageArea.setBackground(PAGE);
         add(sidebar(appName, footer), BorderLayout.WEST);
-        add(pageArea, BorderLayout.CENTER);
+        add(pageLayer, BorderLayout.CENTER);
     }
 
     /**
@@ -109,15 +124,25 @@ public class AppShell extends JPanel {
     }
 
     /**
-     * Shows a page and highlights its sidebar item.
+     * Shows a page and highlights its sidebar item. When the window is on screen,
+     * the change is animated.
      *
      * @param name the page's name
      */
     public void showPage(String name) {
+        final boolean animate = currentPage != null && !currentPage.equals(name)
+                && pageArea.isShowing() && pageArea.getWidth() > 0 && pageArea.getHeight() > 0;
+        if (animate) {
+            transition.capture(pageArea);
+        }
         pages.show(pageArea, name);
         currentPage = name;
         for (Map.Entry<String, NavItem> entry : navItems.entrySet()) {
             entry.getValue().setSelected(entry.getKey().equals(name));
+        }
+        nav.highlight(navItems.get(name));
+        if (animate) {
+            transition.play();
         }
         repaint();
     }
@@ -189,7 +214,158 @@ public class AppShell extends JPanel {
         return sidebar;
     }
 
-    /** One sidebar item: text on a rounded highlight when selected or under the mouse. */
+    /**
+     * Returns how many device pixels the component's screen uses per Swing pixel, so
+     * snapshots stay sharp on scaled displays.
+     */
+    private static AffineTransform deviceScale(GraphicsConfiguration configuration) {
+        if (configuration == null) {
+            return new AffineTransform();
+        }
+        final AffineTransform transform = configuration.getDefaultTransform();
+        return AffineTransform.getScaleInstance(transform.getScaleX(), transform.getScaleY());
+    }
+
+    /**
+     * Fades the new page in over a picture of the old one while the new page rises
+     * into place. A JLayer paints over the whole page area, so the pages themselves
+     * don't know about the animation.
+     */
+    private final class PageTransition extends LayerUI<JComponent> {
+
+        private BufferedImage outgoing;
+        private BufferedImage incoming;
+        private double progress = 1;
+        private Animator animator;
+
+        /** Takes a picture of the page that is about to be replaced. */
+        void capture(JComponent area) {
+            if (animator != null) {
+                animator.finish();
+            }
+            final AffineTransform scale = deviceScale(area.getGraphicsConfiguration());
+            outgoing = new BufferedImage(scaled(area.getWidth(), scale.getScaleX()),
+                    scaled(area.getHeight(), scale.getScaleY()), BufferedImage.TYPE_INT_RGB);
+            final Graphics2D g = outgoing.createGraphics();
+            g.transform(scale);
+            area.paint(g);
+            g.dispose();
+        }
+
+        /** Plays the transition from the captured page to the page now showing. */
+        void play() {
+            animator = Animator.play(PAGE_TRANSITION_MILLIS, Easing.EASE_OUT_CUBIC, value -> {
+                progress = value;
+                pageLayer.repaint();
+            }, () -> {
+                outgoing = null;
+                incoming = null;
+                progress = 1;
+                pageLayer.repaint();
+            });
+        }
+
+        @Override
+        public void paint(Graphics graphics, JComponent layer) {
+            if (outgoing == null) {
+                super.paint(graphics, layer);
+                return;
+            }
+            final int width = layer.getWidth();
+            final int height = layer.getHeight();
+            final AffineTransform transform = ((Graphics2D) graphics).getTransform();
+            final int imageWidth = scaled(width, transform.getScaleX());
+            final int imageHeight = scaled(height, transform.getScaleY());
+            if (incoming == null || incoming.getWidth() != imageWidth
+                    || incoming.getHeight() != imageHeight) {
+                incoming = new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_INT_RGB);
+            }
+            final Graphics2D buffer = incoming.createGraphics();
+            buffer.scale(transform.getScaleX(), transform.getScaleY());
+            super.paint(buffer, layer);
+            buffer.dispose();
+
+            final Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setColor(PAGE);
+            g.fillRect(0, 0, width, height);
+            // Fade through: the old page is gone a third of the way in, so the two
+            // pages' text never sits on top of each other for long.
+            final double outgoingOpacity = Math.max(0, 1 - progress / OUTGOING_SHARE);
+            g.setComposite(AlphaComposite.SrcOver.derive((float) outgoingOpacity));
+            g.drawImage(outgoing, 0, 0, width, height, null);
+            g.setComposite(AlphaComposite.SrcOver.derive((float) progress));
+            g.drawImage(incoming, 0, (int) Math.round((1 - progress) * PAGE_RISE), width, height,
+                    null);
+            g.dispose();
+        }
+
+        private int scaled(int size, double scale) {
+            return Math.max(1, (int) Math.ceil(size * scale));
+        }
+    }
+
+    /**
+     * The sidebar's list of items. It draws the highlight behind the selected item
+     * itself, so the highlight can slide from one item to the next.
+     */
+    private static final class NavPanel extends JPanel {
+
+        private NavItem target;
+        private double fromY;
+        private double progress = 1;
+        private Animator animator;
+
+        /** Moves the highlight to the item, sliding it there if the sidebar is on screen. */
+        void highlight(NavItem item) {
+            if (item == target) {
+                return;
+            }
+            final boolean slide = target != null && isShowing();
+            if (target != null) {
+                fromY = currentY();
+            }
+            target = item;
+            if (animator != null) {
+                animator.cancel();
+            }
+            if (slide) {
+                animator = Animator.play(HIGHLIGHT_SLIDE_MILLIS, Easing.EASE_OUT_CUBIC, value -> {
+                    progress = value;
+                    repaint();
+                });
+            }
+            else {
+                progress = 1;
+                repaint();
+            }
+        }
+
+        private double currentY() {
+            return fromY + (target.getY() - fromY) * progress;
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            if (target == null) {
+                return;
+            }
+            final Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            final int y = (int) Math.round(currentY());
+            final int width = target.getWidth();
+            final int height = target.getHeight();
+            g.setColor(NAV_SELECTED);
+            g.fillRoundRect(target.getX(), y, width, height, GAP * 2, GAP * 2);
+            g.setColor(ACCENT);
+            g.fillRoundRect(target.getX(), y + GAP, GAP / 2, height - GAP * 2, GAP / 2, GAP / 2);
+            g.dispose();
+        }
+    }
+
+    /** One sidebar item: text on a rounded highlight when under the mouse. */
     private static final class NavItem extends JButton {
 
         private boolean selected;
@@ -223,16 +399,13 @@ public class AppShell extends JPanel {
 
         @Override
         protected void paintComponent(Graphics graphics) {
-            if (selected || getModel().isRollover()) {
+            // The selected item's highlight is drawn by the NavPanel, so it can slide.
+            if (!selected && getModel().isRollover()) {
                 final Graphics2D g = (Graphics2D) graphics.create();
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setColor(NAV_SELECTED);
                 g.fillRoundRect(0, 0, getWidth(), getHeight(), GAP * 2, GAP * 2);
-                if (selected) {
-                    g.setColor(ACCENT);
-                    g.fillRoundRect(0, GAP, GAP / 2, getHeight() - GAP * 2, GAP / 2, GAP / 2);
-                }
                 g.dispose();
             }
             super.paintComponent(graphics);
