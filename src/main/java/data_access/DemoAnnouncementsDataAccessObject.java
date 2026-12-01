@@ -12,7 +12,8 @@ import java.util.List;
  * token or a network connection. The real {@code CanvasApiDataAccessObject} will implement the
  * same interface and can be dropped in without touching the use case.
  */
-public final class DemoAnnouncementsDataAccessObject implements ReadAnnouncementsDataAccessInterface {
+public final class DemoAnnouncementsDataAccessObject
+        implements ReadAnnouncementsDataAccessInterface {
     @Override
     public List<Announcement> loadAnnouncements() {
         final Instant now = Instant.now();
