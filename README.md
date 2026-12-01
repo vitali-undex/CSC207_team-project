@@ -236,8 +236,9 @@ The code follows Clean Architecture, as in the `ca-login` lab code:
   lab code's `LoginPresenter` updates more than one view model the same way). The course menu reads courses
   through `TaskCourseDataAccessInterface`, which `CanvasApiDataAccessObject` implements next to the calendar's
   interface, so the view tasks interactor never knows about Quercus or HTTP.
-- Animations live only in the view layer. `view.Animator` plays a short animation with a Swing `Timer`, and its
-  speed curve is an `Easing` **Strategy**, so a new curve is one constant. Changing page fades the new page in
+- Animations live only in the view layer. Every `view.Animator` advances on one shared Swing `Timer`
+  (`FrameClock`), so all animations move on the same tick, and its speed curve is an `Easing` **Strategy**, so a
+  new curve is one constant. Changing page fades the new page in
   through a `JLayer` over the page area, so no page knows it is animated; the sidebar highlight slides to the
   new item, a new task's row glows, a notice says where the task is on the calendar, and errors shake.
 

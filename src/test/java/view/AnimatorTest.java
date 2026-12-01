@@ -64,6 +64,76 @@ class AnimatorTest {
     }
 
     @Test
+    void animationsStartedTogetherAdvanceOnTheSameTicks() throws Exception {
+        final List<Long> ticksSeenByA = new ArrayList<>();
+        final List<Long> ticksSeenByB = new ArrayList<>();
+        final CountDownLatch done = new CountDownLatch(2);
+
+        SwingUtilities.invokeAndWait(() -> {
+            Animator.play(120, Easing.LINEAR,
+                value -> ticksSeenByA.add(FrameClock.shared().getTick()), done::countDown);
+            Animator.play(120, Easing.LINEAR,
+                value -> ticksSeenByB.add(FrameClock.shared().getTick()), done::countDown);
+        });
+
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+        SwingUtilities.invokeAndWait(() -> {
+            // Started microseconds apart, they may end one tick apart; every earlier tick is shared.
+            final int shared = Math.min(ticksSeenByA.size(), ticksSeenByB.size()) - 1;
+            assertTrue(shared >= 3);
+            assertTrue(Math.abs(ticksSeenByA.size() - ticksSeenByB.size()) <= 1);
+            assertEquals(ticksSeenByA.subList(0, shared), ticksSeenByB.subList(0, shared));
+            assertFalse(FrameClock.shared().isTicking());
+        });
+    }
+
+    @Test
+    void theClockStopsWhenNoAnimationIsRunning() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            final Animator cancelled = Animator.play(10_000, Easing.LINEAR, value -> { });
+            assertTrue(FrameClock.shared().isTicking());
+            cancelled.cancel();
+            assertFalse(FrameClock.shared().isTicking());
+
+            final Animator finished = Animator.play(10_000, Easing.LINEAR, value -> { });
+            assertTrue(FrameClock.shared().isTicking());
+            finished.finish();
+            assertFalse(FrameClock.shared().isTicking());
+        });
+    }
+
+    @Test
+    void animationsCanStartAndStopOthersFromInsideAFrame() throws Exception {
+        final AtomicInteger framesOfA = new AtomicInteger();
+        final AtomicInteger framesOfB = new AtomicInteger();
+        final AtomicInteger framesOfBWhenCancelled = new AtomicInteger(-1);
+        final AtomicReference<Animator> b = new AtomicReference<>();
+        final CountDownLatch c = new CountDownLatch(1);
+        final CountDownLatch d = new CountDownLatch(1);
+
+        SwingUtilities.invokeAndWait(() -> {
+            // A is added first, so on each tick it runs before B: cancelling B from A's frame
+            // must stop B within that same tick.
+            Animator.play(100, Easing.LINEAR, value -> {
+                if (framesOfA.incrementAndGet() == 2) {
+                    b.get().cancel();
+                    framesOfBWhenCancelled.set(framesOfB.get());
+                    Animator.play(60, Easing.LINEAR, ignored -> { }, c::countDown);
+                }
+            }, () -> Animator.play(60, Easing.LINEAR, ignored -> { }, d::countDown));
+            b.set(Animator.play(10_000, Easing.LINEAR, value -> framesOfB.incrementAndGet()));
+        });
+
+        assertTrue(c.await(5, TimeUnit.SECONDS));
+        assertTrue(d.await(5, TimeUnit.SECONDS));
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(framesOfBWhenCancelled.get(), framesOfB.get());
+            assertFalse(b.get().isRunning());
+            assertFalse(FrameClock.shared().isTicking());
+        });
+    }
+
+    @Test
     void easingsStartAtZeroAndEndAtOne() {
         for (Easing easing : List.of(Easing.LINEAR, Easing.EASE_OUT_CUBIC,
                 Easing.EASE_IN_OUT_CUBIC)) {
