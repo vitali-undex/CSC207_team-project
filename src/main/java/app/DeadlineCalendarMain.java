@@ -3,6 +3,7 @@ package app;
 import data_access.CanvasApiDataAccessObject;
 import data_access.JsonCalendarDataAccessObject;
 import interface_adapter.tasks.TaskCalendarViewModel;
+import use_case.view_tasks.TaskCourseDataAccessInterface;
 import view.CalendarView;
 
 import javax.swing.BorderFactory;
@@ -28,6 +29,7 @@ import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /** Standalone entry point until the shared account and main window are integrated. */
 public final class DeadlineCalendarMain {
@@ -56,7 +58,7 @@ public final class DeadlineCalendarMain {
      * @return the calendar panel
      */
     public static JPanel createCalendarPanel() {
-        return createCalendarPanel(new TaskCalendarViewModel());
+        return createCalendarPanel(new TaskCalendarViewModel(), courses -> {});
     }
 
     /**
@@ -64,10 +66,13 @@ public final class DeadlineCalendarMain {
      * tasks next to the deadlines. If CANVAS_API_TOKEN is set, it connects straight
      * away.
      *
-     * @param tasks the student's tasks, by due date
+     * @param tasks     the student's tasks, by due date
+     * @param onConnect told about the connected account's courses, so the Tasks page
+     *                  can offer them
      * @return the calendar panel
      */
-    public static JPanel createCalendarPanel(TaskCalendarViewModel tasks) {
+    public static JPanel createCalendarPanel(TaskCalendarViewModel tasks,
+                                             Consumer<TaskCourseDataAccessInterface> onConnect) {
         final Clock clock = Clock.system(ZoneId.of("America/Toronto"));
         final JPanel content = new JPanel(new BorderLayout());
         final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
@@ -83,22 +88,24 @@ public final class DeadlineCalendarMain {
         connect.addActionListener(event -> {
             final String token = promptForToken(content);
             if (token != null && !token.isBlank()) {
-                connectCalendar(content, clock, tasks, token);
+                connectCalendar(content, clock, tasks, onConnect, token);
             }
         });
 
         final String configuredToken = System.getenv("CANVAS_API_TOKEN");
         if (configuredToken != null && !configuredToken.isBlank()) {
-            SwingUtilities.invokeLater(() -> connectCalendar(content, clock, tasks,
+            SwingUtilities.invokeLater(() -> connectCalendar(content, clock, tasks, onConnect,
                     configuredToken.strip()));
         }
         return content;
     }
 
     /**
-     * Replaces the calendar in the panel with one connected to the account.
+     * Replaces the calendar in the panel with one connected to the account, and
+     * tells onConnect about the account's courses.
      */
     private static void connectCalendar(JPanel content, Clock clock, TaskCalendarViewModel tasks,
+                                        Consumer<TaskCourseDataAccessInterface> onConnect,
                                         String token) {
         final Component frame = content;
         final URI origin;
@@ -132,6 +139,7 @@ public final class DeadlineCalendarMain {
         content.revalidate();
         content.repaint();
         calendar.open(previous.getSelectedDate());
+        onConnect.accept(online);
     }
 
     private static String promptForToken(Component frame) {

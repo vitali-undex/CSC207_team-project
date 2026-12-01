@@ -23,14 +23,14 @@ import use_case.complete_task.CompleteTaskOutputBoundary;
 import use_case.delete_task.DeleteTaskInputBoundary;
 import use_case.delete_task.DeleteTaskInteractor;
 import use_case.delete_task.DeleteTaskOutputBoundary;
-import use_case.view_tasks.ViewTasksInputBoundary;
+import use_case.view_tasks.TaskCourseDataAccessInterface;
 import use_case.view_tasks.ViewTasksInteractor;
-import use_case.view_tasks.ViewTasksOutputBoundary;
 import view.AppShell;
 import view.GradeCalculatorView;
 import view.TasksView;
 
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import java.time.Clock;
 import java.util.List;
@@ -56,20 +56,27 @@ public class AppBuilder {
     // calendar shows it, so it exists before either page is added.
     private final TaskCalendarViewModel taskCalendarViewModel = new TaskCalendarViewModel();
 
+    // Where the course menu's courses come from. There are none until Quercus is
+    // connected; then it is the connected account.
+    private TaskCourseDataAccessInterface courseDataAccessObject = () -> List.of();
+
     private TasksViewModel tasksViewModel;
     private TasksView tasksView;
+    private ViewTasksPresenter viewTasksPresenter;
     private ViewTasksController viewTasksController;
     private GradeCalculatorView gradeCalculatorView;
 
     /**
      * Adds the "Calendar" page (use case 2), with its Connect Quercus button. It
-     * also shows the student's tasks (use case 5).
+     * also shows the student's tasks (use case 5), and connecting Quercus fills the
+     * Tasks page's course menu.
      *
      * @return this builder
      */
     public AppBuilder addCalendarView() {
         shell.addPage("Calendar", "Every Quercus deadline and your own tasks, day by day",
-                DeadlineCalendarMain.createCalendarPanel(taskCalendarViewModel), false);
+                DeadlineCalendarMain.createCalendarPanel(taskCalendarViewModel,
+                        this::useQuercusCourses), false);
         return this;
     }
 
@@ -152,17 +159,15 @@ public class AppBuilder {
     }
 
     /**
-     * Adds the view tasks use case, which fills the tab when the app opens.
-     * Call {@link #addTasksView()} first.
+     * Adds the view tasks use case, which fills the tab when the app opens and
+     * again when Quercus is connected. Call {@link #addTasksView()} first.
      *
      * @return this builder
      */
     public AppBuilder addViewTasksUseCase() {
-        final ViewTasksOutputBoundary presenter =
-                new ViewTasksPresenter(tasksViewModel, taskCalendarViewModel);
-        final ViewTasksInputBoundary interactor =
-                new ViewTasksInteractor(taskDataAccessObject, () -> List.of(), presenter, clock);
-        viewTasksController = new ViewTasksController(interactor);
+        viewTasksPresenter = new ViewTasksPresenter(tasksViewModel, taskCalendarViewModel,
+                SwingUtilities::invokeLater);
+        viewTasksController = createViewTasksController();
         return this;
     }
 
@@ -177,12 +182,40 @@ public class AppBuilder {
         application.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         application.setContentPane(shell);
 
-        if (viewTasksController != null) {
-            viewTasksController.execute();
-        }
+        loadTasks();
         if (gradeCalculatorView != null) {
             gradeCalculatorView.open();
         }
         return application;
+    }
+
+    /**
+     * Called on the Swing thread when Quercus is connected: the course menu on the
+     * Tasks page now offers the connected account's courses.
+     */
+    private void useQuercusCourses(TaskCourseDataAccessInterface quercusCourses) {
+        courseDataAccessObject = quercusCourses;
+        if (viewTasksPresenter != null) {
+            viewTasksController = createViewTasksController();
+            loadTasks();
+        }
+    }
+
+    private ViewTasksController createViewTasksController() {
+        return new ViewTasksController(new ViewTasksInteractor(taskDataAccessObject,
+                courseDataAccessObject, viewTasksPresenter, clock));
+    }
+
+    /**
+     * Runs the view tasks use case on a background thread, since the courses may
+     * come over the network. Its presenter hands the result back to the Swing
+     * thread.
+     */
+    private void loadTasks() {
+        if (viewTasksController != null) {
+            final Thread loader = new Thread(viewTasksController::execute, "Load tasks");
+            loader.setDaemon(true);
+            loader.start();
+        }
     }
 }

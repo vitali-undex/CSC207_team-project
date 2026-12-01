@@ -25,6 +25,8 @@ public class TasksViewModel extends ViewModel<TasksState> {
     public static final String DUE_COLUMN = "Due";
     public static final String PAST_DUE_DIALOG_TITLE = "Due date has passed";
     public static final String INVALID_DUE_DATE_MESSAGE = "Please enter a valid due date.";
+    public static final String COURSES_UNAVAILABLE_MESSAGE =
+            "Couldn't load your Quercus courses, so tasks can't be linked to a course yet.";
 
     /** Creates the view model with an empty task list. */
     public TasksViewModel() {

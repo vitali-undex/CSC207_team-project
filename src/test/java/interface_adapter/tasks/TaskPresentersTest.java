@@ -158,7 +158,7 @@ class TaskPresentersTest {
         calendar.addPropertyChangeListener(event -> calendarEvents.add(event.getPropertyName()));
         LocalDate friday = LocalDate.of(2026, 11, 20);
 
-        new ViewTasksPresenter(viewModel, calendar).prepareSuccessView(
+        new ViewTasksPresenter(viewModel, calendar, Runnable::run).prepareSuccessView(
                 new ViewTasksOutputData(ONE_TASK,
                         Collections.singletonList(new CourseChoice("c1", "CSC207H1"))));
         CalendarTask shown = calendar.getState().getTasksOn(friday).get(0);
@@ -194,5 +194,30 @@ class TaskPresentersTest {
         new DeleteTaskPresenter(viewModel, calendar).prepareFailView("No such task.");
 
         assertTrue(calendarEvents.isEmpty());
+    }
+
+    @Test
+    void viewTasksSaysWhenTheCoursesCouldNotLoad() {
+        new ViewTasksPresenter(viewModel).prepareSuccessView(
+                new ViewTasksOutputData(ONE_TASK, Collections.emptyList(), false));
+
+        TasksState state = viewModel.getState();
+        assertEquals(TasksViewModel.COURSES_UNAVAILABLE_MESSAGE, state.getErrorMessage());
+        assertEquals(Collections.singletonList(CourseOption.NONE), state.getCourseOptions());
+        assertEquals(1, state.getRows().size());
+    }
+
+    @Test
+    void viewTasksUpdatesTheViewModelsThroughTheUiExecutor() {
+        List<Runnable> queued = new ArrayList<>();
+
+        new ViewTasksPresenter(viewModel, new TaskCalendarViewModel(), queued::add)
+                .prepareSuccessView(new ViewTasksOutputData(ONE_TASK, Collections.emptyList()));
+
+        assertTrue(firedEvents.isEmpty());
+        assertEquals(1, queued.size());
+        queued.get(0).run();
+        assertEquals(Collections.singletonList("state"), firedEvents);
+        assertEquals(1, viewModel.getState().getRows().size());
     }
 }
