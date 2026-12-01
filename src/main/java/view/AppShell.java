@@ -23,6 +23,7 @@ import java.awt.Graphics2D;
 import java.awt.GraphicsConfiguration;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,7 +33,7 @@ import java.util.Map;
  * selected page on the right with its title and subtitle above it.
  *
  * <p>Changing page is animated: the sidebar's highlight slides to the new item,
- * and the new page fades in over the old one while rising into place.
+ * the old page fades out, and the new page fades in while rising into place.
  */
 public class AppShell extends JPanel {
 
@@ -53,9 +54,6 @@ public class AppShell extends JPanel {
     private static final float TITLE_SIZE = 26f;
     private static final float APP_NAME_SIZE = 15f;
     private static final float SMALL_SIZE = 12f;
-    private static final int PAGE_TRANSITION_MILLIS = 260;
-    private static final int PAGE_RISE = 14;
-    private static final double OUTGOING_SHARE = 0.35;
     private static final int HIGHLIGHT_SLIDE_MILLIS = 220;
 
     private final CardLayout pages = new CardLayout();
@@ -133,7 +131,7 @@ public class AppShell extends JPanel {
         final boolean animate = currentPage != null && !currentPage.equals(name)
                 && pageArea.isShowing() && pageArea.getWidth() > 0 && pageArea.getHeight() > 0;
         if (animate) {
-            transition.capture(pageArea);
+            transition.captureOutgoing(pageArea);
         }
         pages.show(pageArea, name);
         currentPage = name;
@@ -142,7 +140,7 @@ public class AppShell extends JPanel {
         }
         nav.highlight(navItems.get(name));
         if (animate) {
-            transition.play();
+            transition.play(pageArea);
         }
         repaint();
     }
@@ -226,10 +224,32 @@ public class AppShell extends JPanel {
         return AffineTransform.getScaleInstance(transform.getScaleX(), transform.getScaleY());
     }
 
+    /** Returns how many device pixels a length of Swing pixels covers, rounded up. */
+    private static int deviceSize(int size, double scale) {
+        return Math.max(1, (int) Math.ceil(size * scale));
+    }
+
     /**
-     * Fades the new page in over a picture of the old one while the new page rises
-     * into place. A JLayer paints over the whole page area, so the pages themselves
-     * don't know about the animation.
+     * Takes a picture of a component at its screen's resolution, so drawing it back at 1:1
+     * device pixels looks exactly like the component itself.
+     */
+    private static BufferedImage snapshot(JComponent area) {
+        final AffineTransform scale = deviceScale(area.getGraphicsConfiguration());
+        final BufferedImage picture = new BufferedImage(
+                deviceSize(area.getWidth(), scale.getScaleX()),
+                deviceSize(area.getHeight(), scale.getScaleY()), BufferedImage.TYPE_INT_RGB);
+        final Graphics2D g = picture.createGraphics();
+        g.transform(scale);
+        area.paint(g);
+        g.dispose();
+        return picture;
+    }
+
+    /**
+     * Fades the old page out, then the new page in while it rises into place (see
+     * {@link FadeThrough}). Both pages are pictures taken once, and each frame draws one of them
+     * at 1:1 device pixels without painting the live page, so a frame costs one blend. A JLayer
+     * paints over the whole page area, so the pages themselves don't know about the animation.
      */
     private final class PageTransition extends LayerUI<JComponent> {
 
@@ -238,23 +258,21 @@ public class AppShell extends JPanel {
         private double progress = 1;
         private Animator animator;
 
-        /** Takes a picture of the page that is about to be replaced. */
-        void capture(JComponent area) {
+        /** Takes a picture of the page about to be replaced, ending any transition first. */
+        void captureOutgoing(JComponent area) {
             if (animator != null) {
                 animator.finish();
             }
-            final AffineTransform scale = deviceScale(area.getGraphicsConfiguration());
-            outgoing = new BufferedImage(scaled(area.getWidth(), scale.getScaleX()),
-                    scaled(area.getHeight(), scale.getScaleY()), BufferedImage.TYPE_INT_RGB);
-            final Graphics2D g = outgoing.createGraphics();
-            g.transform(scale);
-            area.paint(g);
-            g.dispose();
+            outgoing = snapshot(area);
         }
 
-        /** Plays the transition from the captured page to the page now showing. */
-        void play() {
-            animator = Animator.play(PAGE_TRANSITION_MILLIS, Easing.EASE_OUT_CUBIC, value -> {
+        /** Takes a picture of the page now showing and plays the fade-through to it. */
+        void play(JComponent area) {
+            // The new card may not be laid out yet; the picture must match the live page.
+            area.validate();
+            incoming = snapshot(area);
+            progress = 0;
+            animator = Animator.play(FadeThrough.DURATION_MILLIS, Easing.LINEAR, value -> {
                 progress = value;
                 pageLayer.repaint();
             }, () -> {
@@ -267,42 +285,22 @@ public class AppShell extends JPanel {
 
         @Override
         public void paint(Graphics graphics, JComponent layer) {
-            if (outgoing == null) {
+            if (outgoing == null || incoming == null) {
                 super.paint(graphics, layer);
                 return;
             }
-            final int width = layer.getWidth();
-            final int height = layer.getHeight();
             final AffineTransform transform = ((Graphics2D) graphics).getTransform();
-            final int imageWidth = scaled(width, transform.getScaleX());
-            final int imageHeight = scaled(height, transform.getScaleY());
-            if (incoming == null || incoming.getWidth() != imageWidth
-                    || incoming.getHeight() != imageHeight) {
-                incoming = new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_INT_RGB);
-            }
-            final Graphics2D buffer = incoming.createGraphics();
-            buffer.scale(transform.getScaleX(), transform.getScaleY());
-            super.paint(buffer, layer);
-            buffer.dispose();
-
+            final FadeThrough frame = FadeThrough.at(progress, transform.getScaleY());
             final Graphics2D g = (Graphics2D) graphics.create();
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            // Keep the position, drop the scale: the pictures are already at device resolution.
+            g.setTransform(AffineTransform.getTranslateInstance(transform.getTranslateX(),
+                    transform.getTranslateY()));
             g.setColor(PAGE);
-            g.fillRect(0, 0, width, height);
-            // Fade through: the old page is gone a third of the way in, so the two
-            // pages' text never sits on top of each other for long.
-            final double outgoingOpacity = Math.max(0, 1 - progress / OUTGOING_SHARE);
-            g.setComposite(AlphaComposite.SrcOver.derive((float) outgoingOpacity));
-            g.drawImage(outgoing, 0, 0, width, height, null);
-            g.setComposite(AlphaComposite.SrcOver.derive((float) progress));
-            g.drawImage(incoming, 0, (int) Math.round((1 - progress) * PAGE_RISE), width, height,
-                    null);
+            g.fillRect(0, 0, deviceSize(layer.getWidth(), transform.getScaleX()),
+                    deviceSize(layer.getHeight(), transform.getScaleY()));
+            g.setComposite(AlphaComposite.SrcOver.derive(frame.getOpacity()));
+            g.drawImage(frame.showsIncoming() ? incoming : outgoing, 0, frame.getOffsetY(), null);
             g.dispose();
-        }
-
-        private int scaled(int size, double scale) {
-            return Math.max(1, (int) Math.ceil(size * scale));
         }
     }
 
@@ -354,13 +352,18 @@ public class AppShell extends JPanel {
             }
             final Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            final int y = (int) Math.round(currentY());
-            final int width = target.getWidth();
-            final int height = target.getHeight();
+            // Pure strokes keep the fractional position instead of snapping it to a pixel.
+            g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL,
+                    RenderingHints.VALUE_STROKE_PURE);
+            final double x = target.getX();
+            final double y = currentY();
+            final double width = target.getWidth();
+            final double height = target.getHeight();
             g.setColor(NAV_SELECTED);
-            g.fillRoundRect(target.getX(), y, width, height, GAP * 2, GAP * 2);
+            g.fill(new RoundRectangle2D.Double(x, y, width, height, GAP * 2, GAP * 2));
             g.setColor(ACCENT);
-            g.fillRoundRect(target.getX(), y + GAP, GAP / 2, height - GAP * 2, GAP / 2, GAP / 2);
+            g.fill(new RoundRectangle2D.Double(x, y + GAP, GAP / 2, height - GAP * 2,
+                    GAP / 2, GAP / 2));
             g.dispose();
         }
     }
