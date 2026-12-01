@@ -2,6 +2,7 @@ package app;
 
 import data_access.CanvasApiDataAccessObject;
 import data_access.JsonCalendarDataAccessObject;
+import interface_adapter.tasks.TaskCalendarViewModel;
 import view.CalendarView;
 
 import javax.swing.BorderFactory;
@@ -55,8 +56,19 @@ public final class DeadlineCalendarMain {
      * @return the calendar panel
      */
     public static JPanel createCalendarPanel() {
+        return createCalendarPanel(new TaskCalendarViewModel());
+    }
+
+    /**
+     * Creates the calendar with its Connect Quercus button, showing the student's
+     * tasks next to the deadlines. If CANVAS_API_TOKEN is set, it connects straight
+     * away.
+     *
+     * @param tasks the student's tasks, by due date
+     * @return the calendar panel
+     */
+    public static JPanel createCalendarPanel(TaskCalendarViewModel tasks) {
         final Clock clock = Clock.system(ZoneId.of("America/Toronto"));
-        final CalendarAppBuilder builder = new CalendarAppBuilder();
         final JPanel content = new JPanel(new BorderLayout());
         final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
         toolbar.setBorder(BorderFactory.createEmptyBorder(10, 22, 0, 22));
@@ -67,24 +79,28 @@ public final class DeadlineCalendarMain {
         toolbar.setOpaque(false);
         toolbar.add(connect);
         content.add(toolbar, BorderLayout.NORTH);
-        content.add(builder.buildPreview(clock), BorderLayout.CENTER);
+        content.add(new CalendarAppBuilder().buildPreview(clock, tasks), BorderLayout.CENTER);
         connect.addActionListener(event -> {
             final String token = promptForToken(content);
             if (token != null && !token.isBlank()) {
-                connectCalendar(content, content, clock, builder, token);
+                connectCalendar(content, clock, tasks, token);
             }
         });
 
         final String configuredToken = System.getenv("CANVAS_API_TOKEN");
         if (configuredToken != null && !configuredToken.isBlank()) {
-            SwingUtilities.invokeLater(() -> connectCalendar(content, content, clock, builder,
+            SwingUtilities.invokeLater(() -> connectCalendar(content, clock, tasks,
                     configuredToken.strip()));
         }
         return content;
     }
 
-    private static void connectCalendar(Component frame, JPanel content, Clock clock,
-                                        CalendarAppBuilder builder, String token) {
+    /**
+     * Replaces the calendar in the panel with one connected to the account.
+     */
+    private static void connectCalendar(JPanel content, Clock clock, TaskCalendarViewModel tasks,
+                                        String token) {
+        final Component frame = content;
         final URI origin;
         try {
             final String address = System.getenv().getOrDefault(
@@ -106,10 +122,11 @@ public final class DeadlineCalendarMain {
                 new CanvasApiDataAccessObject(client, origin, token, clock);
         final Path cacheFile = Path.of(System.getProperty("user.home"), ".quercus-tracker",
                 "deadlines-" + cacheKey(origin, token) + ".json");
-        final CalendarView calendar =
-                builder.build(online, new JsonCalendarDataAccessObject(cacheFile), clock);
+        final CalendarView calendar = new CalendarAppBuilder().build(online,
+                new JsonCalendarDataAccessObject(cacheFile), clock, tasks);
         final BorderLayout layout = (BorderLayout) content.getLayout();
         final CalendarView previous = (CalendarView) layout.getLayoutComponent(BorderLayout.CENTER);
+        previous.detach();
         content.remove(previous);
         content.add(calendar, BorderLayout.CENTER);
         content.revalidate();

@@ -10,6 +10,7 @@ import interface_adapter.tasks.CompleteTaskController;
 import interface_adapter.tasks.CompleteTaskPresenter;
 import interface_adapter.tasks.DeleteTaskController;
 import interface_adapter.tasks.DeleteTaskPresenter;
+import interface_adapter.tasks.TaskCalendarViewModel;
 import interface_adapter.tasks.TasksViewModel;
 import interface_adapter.tasks.ViewTasksController;
 import interface_adapter.tasks.ViewTasksPresenter;
@@ -51,19 +52,24 @@ public class AppBuilder {
     private final InMemoryTaskDataAccessObject taskDataAccessObject =
             new InMemoryTaskDataAccessObject();
 
+    // The student's tasks on the calendar. The task presenters update it and the
+    // calendar shows it, so it exists before either page is added.
+    private final TaskCalendarViewModel taskCalendarViewModel = new TaskCalendarViewModel();
+
     private TasksViewModel tasksViewModel;
     private TasksView tasksView;
     private ViewTasksController viewTasksController;
     private GradeCalculatorView gradeCalculatorView;
 
     /**
-     * Adds the "Calendar" page (use case 2), with its Connect Quercus button.
+     * Adds the "Calendar" page (use case 2), with its Connect Quercus button. It
+     * also shows the student's tasks (use case 5).
      *
      * @return this builder
      */
     public AppBuilder addCalendarView() {
-        shell.addPage("Calendar", "Every Quercus deadline, day by day",
-                DeadlineCalendarMain.createCalendarPanel(), false);
+        shell.addPage("Calendar", "Every Quercus deadline and your own tasks, day by day",
+                DeadlineCalendarMain.createCalendarPanel(taskCalendarViewModel), false);
         return this;
     }
 
@@ -109,7 +115,8 @@ public class AppBuilder {
      * @return this builder
      */
     public AppBuilder addAddTaskUseCase() {
-        final AddTaskOutputBoundary presenter = new AddTaskPresenter(tasksViewModel);
+        final AddTaskOutputBoundary presenter =
+                new AddTaskPresenter(tasksViewModel, taskCalendarViewModel);
         final AddTaskInputBoundary interactor = new AddTaskInteractor(taskDataAccessObject,
                 presenter, new TaskFactory(), clock);
         tasksView.setAddTaskController(new AddTaskController(interactor));
@@ -122,7 +129,8 @@ public class AppBuilder {
      * @return this builder
      */
     public AppBuilder addCompleteTaskUseCase() {
-        final CompleteTaskOutputBoundary presenter = new CompleteTaskPresenter(tasksViewModel);
+        final CompleteTaskOutputBoundary presenter =
+                new CompleteTaskPresenter(tasksViewModel, taskCalendarViewModel);
         final CompleteTaskInputBoundary interactor =
                 new CompleteTaskInteractor(taskDataAccessObject, presenter, clock);
         tasksView.setCompleteTaskController(new CompleteTaskController(interactor));
@@ -135,7 +143,8 @@ public class AppBuilder {
      * @return this builder
      */
     public AppBuilder addDeleteTaskUseCase() {
-        final DeleteTaskOutputBoundary presenter = new DeleteTaskPresenter(tasksViewModel);
+        final DeleteTaskOutputBoundary presenter =
+                new DeleteTaskPresenter(tasksViewModel, taskCalendarViewModel);
         final DeleteTaskInputBoundary interactor =
                 new DeleteTaskInteractor(taskDataAccessObject, presenter, clock);
         tasksView.setDeleteTaskController(new DeleteTaskController(interactor));
@@ -149,7 +158,8 @@ public class AppBuilder {
      * @return this builder
      */
     public AppBuilder addViewTasksUseCase() {
-        final ViewTasksOutputBoundary presenter = new ViewTasksPresenter(tasksViewModel);
+        final ViewTasksOutputBoundary presenter =
+                new ViewTasksPresenter(tasksViewModel, taskCalendarViewModel);
         final ViewTasksInputBoundary interactor =
                 new ViewTasksInteractor(taskDataAccessObject, () -> List.of(), presenter, clock);
         viewTasksController = new ViewTasksController(interactor);

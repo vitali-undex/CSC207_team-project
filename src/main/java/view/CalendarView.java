@@ -1,5 +1,7 @@
 package view;
 
+import interface_adapter.tasks.CalendarTask;
+import interface_adapter.tasks.TaskCalendarViewModel;
 import interface_adapter.view_deadlines_calendar.CalendarViewModel;
 import interface_adapter.view_deadlines_calendar.ViewDeadlinesCalendarController;
 import use_case.view_deadlines_calendar.DeadlineSummary;
@@ -23,17 +25,27 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.beans.PropertyChangeListener;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 
-/** Swing month grid and deadline details for one selected date. */
+/**
+ * Swing month grid and deadline details for one selected date. The student's own
+ * tasks with a due date show on the grid too, in the accent colour, so a task
+ * added on the Tasks page appears here straight away.
+ */
 public final class CalendarView extends JPanel {
+    private static final String TASK_COLOR = "#4F46E5";
+    private static final String DONE_TASK_COLOR = "#94A3B8";
+    private static final String OVERDUE_TASK_COLOR = "#BE1E1E";
+    private static final int PREVIEW_LENGTH = 18;
     private static final Color BACKGROUND = new Color(0xf1f5fa);
     private static final Color WHITE = Color.WHITE;
     private static final Color INK = new Color(0x172b46);
@@ -52,6 +64,8 @@ public final class CalendarView extends JPanel {
             DateTimeFormatter.ofPattern("h:mm a z", Locale.ENGLISH);
 
     private final CalendarViewModel model;
+    private final TaskCalendarViewModel tasks;
+    private final PropertyChangeListener taskListener = event -> render();
     private final ViewDeadlinesCalendarController controller;
     private final Clock clock;
     private final boolean connected;
@@ -68,11 +82,28 @@ public final class CalendarView extends JPanel {
     private final JButton[] days = new JButton[WEEKS * DAYS_PER_WEEK];
     private boolean updatingControls;
 
-    /** Creates a calendar view for a connected account or a disconnected preview. */
+    /** Creates a calendar view, without the student's tasks, for an account or a preview. */
     public CalendarView(CalendarViewModel model, ViewDeadlinesCalendarController controller,
                         Clock clock, boolean connected) {
+        this(model, new TaskCalendarViewModel(), controller, clock, connected);
+    }
+
+    /**
+     * Creates a calendar view for a connected account or a disconnected preview,
+     * showing the student's tasks next to the deadlines.
+     *
+     * @param model      the deadlines and the selected day
+     * @param tasks      the student's own tasks, by due date
+     * @param controller loads months and selects days
+     * @param clock      gives today's date
+     * @param connected  true if a Quercus account is connected
+     */
+    public CalendarView(CalendarViewModel model, TaskCalendarViewModel tasks,
+                        ViewDeadlinesCalendarController controller, Clock clock,
+                        boolean connected) {
         super(new BorderLayout(0, 16));
         this.model = model;
+        this.tasks = tasks;
         this.controller = controller;
         this.clock = clock;
         this.connected = connected;
@@ -97,7 +128,13 @@ public final class CalendarView extends JPanel {
                 render();
             }
         });
+        tasks.addPropertyChangeListener(taskListener);
         render();
+    }
+
+    /** Stops following task changes, for a calendar that another one has replaced. */
+    public void detach() {
+        tasks.removePropertyChangeListener(taskListener);
     }
 
     /** Opens the calendar with today selected. */
@@ -261,26 +298,41 @@ public final class CalendarView extends JPanel {
             cell.putClientProperty("date", date);
             cell.setEnabled(date != null);
             cell.setText(date == null ? "" : dayPreview(date));
-            cell.getAccessibleContext().setAccessibleName(date == null ? "" : DAY_TITLE.format(date)
-                    + ", " + model.getDeadlines(date).size() + " deadlines");
+            cell.getAccessibleContext().setAccessibleName(date == null ? "" : accessibleDay(date));
         }
         renderSelection();
     }
 
+    private String accessibleDay(LocalDate date) {
+        final int taskCount = tasks.getState().getTasksOn(date).size();
+        return DAY_TITLE.format(date) + ", " + model.getDeadlines(date).size() + " deadlines"
+                + (taskCount == 0 ? "" : ", " + taskCount + " tasks");
+    }
+
     private String dayPreview(LocalDate date) {
-        final List<DeadlineSummary> deadlines = model.getDeadlines(date);
+        final List<String> previews = new ArrayList<>();
+        for (DeadlineSummary deadline : model.getDeadlines(date)) {
+            previews.add(escape(shorten(deadline.getCourse() + " · " + deadline.getTitle())));
+        }
+        for (CalendarTask task : tasks.getState().getTasksOn(date)) {
+            previews.add(styled(task, escape(shorten("• " + task.getTitle()))));
+        }
         final StringBuilder text =
                 new StringBuilder("<html><b>").append(date.getDayOfMonth()).append("</b>");
-        final int previewCount = Math.min(MAX_PREVIEWS, deadlines.size());
-        for (DeadlineSummary deadline : deadlines.subList(0, previewCount)) {
-            final String label = deadline.getCourse() + " · " + deadline.getTitle();
-            final String preview = label.length() > 18 ? label.substring(0, 17) + "…" : label;
-            text.append("<br>").append(escape(preview));
+        for (String preview : previews.subList(0, Math.min(MAX_PREVIEWS, previews.size()))) {
+            text.append("<br>").append(preview);
         }
-        if (deadlines.size() > MAX_PREVIEWS) {
-            text.append("<br>+").append(deadlines.size() - MAX_PREVIEWS).append(" more");
+        if (previews.size() > MAX_PREVIEWS) {
+            text.append("<br>+").append(previews.size() - MAX_PREVIEWS).append(" more");
         }
         return text.append("</html>").toString();
+    }
+
+    private static String shorten(String label) {
+        if (label.length() > PREVIEW_LENGTH) {
+            return label.substring(0, PREVIEW_LENGTH - 1) + "…";
+        }
+        return label;
     }
 
     private void renderSelection() {
@@ -298,19 +350,46 @@ public final class CalendarView extends JPanel {
         }
 
         dayTitle.setText(DAY_TITLE.format(selected));
-        final List<DeadlineSummary> selectedDeadlines = model.getDeadlines(selected);
+        final List<String> lines = new ArrayList<>();
+        if (connected) {
+            for (DeadlineSummary deadline : model.getDeadlines(selected)) {
+                lines.add(detail(deadline));
+            }
+        }
+        for (CalendarTask task : tasks.getState().getTasksOn(selected)) {
+            lines.add(taskDetail(task));
+        }
         if (!connected) {
-            details.setListData(new String[]{"Your synced deadlines will appear here."});
+            lines.add("Your synced deadlines will appear here.");
         }
-        else if (selectedDeadlines.isEmpty()) {
-            final String message = model.isLoading() ? "Loading…" : "No deadlines for this day";
-            details.setListData(new String[]{message});
+        else if (lines.isEmpty()) {
+            lines.add(model.isLoading() ? "Loading…" : "No deadlines for this day");
         }
-        else {
-            details.setListData(selectedDeadlines.stream()
-                    .map(CalendarView::detail)
-                    .toArray(String[]::new));
+        details.setListData(lines.toArray(new String[0]));
+    }
+
+    private static String taskDetail(CalendarTask task) {
+        final StringBuilder about = new StringBuilder("My task");
+        if (!task.getCourse().isEmpty()) {
+            about.append(" · ").append(escape(task.getCourse()));
         }
+        if (task.isDone()) {
+            about.append(" · Done");
+        }
+        else if (task.isOverdue()) {
+            about.append(" · Overdue");
+        }
+        return "<html>" + styled(task, "<b>" + escape(task.getTitle()) + "</b>") + "<br>"
+                + about + "</html>";
+    }
+
+    /** Colours a task's HTML: accent when to do, red when overdue, grey and struck when done. */
+    private static String styled(CalendarTask task, String html) {
+        if (task.isDone()) {
+            return "<font color='" + DONE_TASK_COLOR + "'><s>" + html + "</s></font>";
+        }
+        final String color = task.isOverdue() ? OVERDUE_TASK_COLOR : TASK_COLOR;
+        return "<font color='" + color + "'>" + html + "</font>";
     }
 
     private static String detail(DeadlineSummary deadline) {
