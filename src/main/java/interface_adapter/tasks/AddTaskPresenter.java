@@ -6,48 +6,59 @@ import use_case.add_task.AddTaskOutputData;
 import java.time.LocalDate;
 
 /**
- * The presenter for the add task use case.
+ * The presenter for the add task use case. A task with a due date also shows on
+ * the calendar.
  */
-public class AddTaskPresenter implements AddTaskOutputBoundary {
-
-    private final TasksViewModel tasksViewModel;
-    private final TaskRowFormatter formatter = new TaskRowFormatter();
+public class AddTaskPresenter extends TaskListPresenter implements AddTaskOutputBoundary {
 
     /**
-     * Creates the presenter.
+     * Creates a presenter that updates only the Tasks page.
      *
      * @param tasksViewModel the view model this presenter updates
      */
     public AddTaskPresenter(TasksViewModel tasksViewModel) {
-        this.tasksViewModel = tasksViewModel;
+        this(tasksViewModel, new TaskCalendarViewModel());
+    }
+
+    /**
+     * Creates the presenter.
+     *
+     * @param tasksViewModel        the Tasks page's view model
+     * @param taskCalendarViewModel the tasks on the calendar
+     */
+    public AddTaskPresenter(TasksViewModel tasksViewModel,
+                            TaskCalendarViewModel taskCalendarViewModel) {
+        super(tasksViewModel, taskCalendarViewModel);
     }
 
     @Override
     public void prepareSuccessView(AddTaskOutputData outputData) {
-        final TasksState state = tasksViewModel.getState();
-        state.setRows(formatter.toRows(outputData.getTasks(), state.getCourseOptions()));
+        final TasksState state = getTasksViewModel().getState();
+        showTaskList(state, outputData.getTasks());
         state.setErrorMessage("");
         state.setPastDueQuestion("");
-        tasksViewModel.setState(state);
-        tasksViewModel.firePropertyChanged(TasksViewModel.TASK_ADDED);
+        getTasksViewModel().setState(state);
+        getTasksViewModel().firePropertyChanged(TasksViewModel.TASK_ADDED);
     }
 
     @Override
     public void prepareFailView(String errorMessage) {
-        final TasksState state = tasksViewModel.getState();
+        final TasksState state = getTasksViewModel().getState();
         state.setErrorMessage(errorMessage);
         state.setPastDueQuestion("");
-        tasksViewModel.setState(state);
-        tasksViewModel.firePropertyChanged();
+        getTasksViewModel().setState(state);
+        getTasksViewModel().firePropertyChanged();
     }
 
     @Override
     public void preparePastDueConfirmation(String title, LocalDate dueDate) {
-        final TasksState state = tasksViewModel.getState();
+        final TasksState state = getTasksViewModel().getState();
         state.setErrorMessage("");
-        state.setPastDueQuestion("\"" + title + "\" was due on " + formatter.formatDate(dueDate)
+        state.setPastDueQuestion("\"" + title + "\" was due on "
+                + getFormatter().formatDate(dueDate)
                 + ", which has already passed. Add it anyway?");
-        tasksViewModel.setState(state);
-        tasksViewModel.firePropertyChanged(TasksViewModel.PAST_DUE_QUESTION);
+        getTasksViewModel().setState(state);
+        getTasksViewModel().firePropertyChanged(TasksViewModel.PAST_DUE_QUESTION);
     }
+
 }

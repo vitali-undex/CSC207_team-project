@@ -30,13 +30,7 @@ public class TaskRowFormatter {
      * @return one row per task
      */
     public List<TaskRow> toRows(List<TaskSummary> tasks, List<CourseOption> courseOptions) {
-        final Map<String, String> courseLabels = new HashMap<>();
-        for (CourseOption option : courseOptions) {
-            if (option.getCourseId() != null) {
-                courseLabels.put(option.getCourseId(), option.getLabel());
-            }
-        }
-
+        final Map<String, String> courseLabels = courseLabels(courseOptions);
         final List<TaskRow> rows = new ArrayList<>();
         for (TaskSummary task : tasks) {
             rows.add(new TaskRow(task.getId(), task.isDone(), task.getTitle(),
@@ -44,6 +38,29 @@ public class TaskRowFormatter {
                     task.isOverdue()));
         }
         return rows;
+    }
+
+    /**
+     * Groups the tasks that have a due date by that date, for the calendar.
+     * Tasks without a due date are left out.
+     *
+     * @param tasks         the tasks, already sorted
+     * @param courseOptions the course menu entries, used to show a course code for each task
+     * @return the tasks on each day, in the same order as the given list
+     */
+    public Map<LocalDate, List<CalendarTask>> toCalendarTasks(List<TaskSummary> tasks,
+                                                              List<CourseOption> courseOptions) {
+        final Map<String, String> courseLabels = courseLabels(courseOptions);
+        final Map<LocalDate, List<CalendarTask>> byDate = new HashMap<>();
+        for (TaskSummary task : tasks) {
+            if (task.getDueDate() != null) {
+                byDate.computeIfAbsent(task.getDueDate(), date -> new ArrayList<>())
+                        .add(new CalendarTask(task.getId(), task.getTitle(),
+                                courseLabel(task.getCourseId(), courseLabels), task.isDone(),
+                                task.isOverdue()));
+            }
+        }
+        return byDate;
     }
 
     /**
@@ -72,6 +89,16 @@ public class TaskRowFormatter {
             return "";
         }
         return DATE_FORMAT.format(date);
+    }
+
+    private static Map<String, String> courseLabels(List<CourseOption> courseOptions) {
+        final Map<String, String> courseLabels = new HashMap<>();
+        for (CourseOption option : courseOptions) {
+            if (option.getCourseId() != null) {
+                courseLabels.put(option.getCourseId(), option.getLabel());
+            }
+        }
+        return courseLabels;
     }
 
     private static String courseLabel(String courseId, Map<String, String> courseLabels) {

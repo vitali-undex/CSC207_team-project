@@ -6,31 +6,40 @@ import use_case.view_tasks.ViewTasksOutputData;
 import java.util.List;
 
 /**
- * The presenter for the view tasks use case. Fills the course menu and the
- * task table when the tasks tab opens.
+ * The presenter for the view tasks use case. Fills the course menu, and shows
+ * the tasks in the table and on the calendar.
  */
-public class ViewTasksPresenter implements ViewTasksOutputBoundary {
-
-    private final TasksViewModel tasksViewModel;
-    private final TaskRowFormatter formatter = new TaskRowFormatter();
+public class ViewTasksPresenter extends TaskListPresenter implements ViewTasksOutputBoundary {
 
     /**
-     * Creates the presenter.
+     * Creates a presenter that updates only the Tasks page.
      *
      * @param tasksViewModel the view model this presenter updates
      */
     public ViewTasksPresenter(TasksViewModel tasksViewModel) {
-        this.tasksViewModel = tasksViewModel;
+        this(tasksViewModel, new TaskCalendarViewModel());
+    }
+
+    /**
+     * Creates the presenter.
+     *
+     * @param tasksViewModel        the Tasks page's view model
+     * @param taskCalendarViewModel the tasks on the calendar
+     */
+    public ViewTasksPresenter(TasksViewModel tasksViewModel,
+                              TaskCalendarViewModel taskCalendarViewModel) {
+        super(tasksViewModel, taskCalendarViewModel);
     }
 
     @Override
     public void prepareSuccessView(ViewTasksOutputData outputData) {
-        final TasksState state = tasksViewModel.getState();
-        final List<CourseOption> courseOptions = formatter.toCourseOptions(outputData.getCourses());
+        final TasksState state = getTasksViewModel().getState();
+        final List<CourseOption> courseOptions =
+                getFormatter().toCourseOptions(outputData.getCourses());
         state.setCourseOptions(courseOptions);
-        state.setRows(formatter.toRows(outputData.getTasks(), courseOptions));
+        showTaskList(state, outputData.getTasks());
         state.setErrorMessage("");
-        tasksViewModel.setState(state);
-        tasksViewModel.firePropertyChanged();
+        getTasksViewModel().setState(state);
+        getTasksViewModel().firePropertyChanged();
     }
 }

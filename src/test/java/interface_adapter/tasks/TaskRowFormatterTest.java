@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -97,5 +98,29 @@ class TaskRowFormatterTest {
     @Test
     void formatDateOfNullIsEmpty() {
         assertEquals("", formatter.formatDate(null));
+    }
+
+    @Test
+    void calendarTasksAreGroupedByDueDateAndSkipTasksWithoutOne() {
+        LocalDate friday = LocalDate.of(2026, 11, 20);
+        LocalDate sunday = LocalDate.of(2026, 11, 15);
+        List<TaskSummary> tasks = Arrays.asList(
+                new TaskSummary("t1", "Lab 6", "c1", friday, false, false),
+                new TaskSummary("t2", "Read notes", null, friday, true, false),
+                new TaskSummary("t3", "Late", null, sunday, false, true),
+                new TaskSummary("t4", "Someday", null, null, false, false));
+
+        Map<LocalDate, List<CalendarTask>> byDate = formatter.toCalendarTasks(tasks,
+                Arrays.asList(CourseOption.NONE, new CourseOption("c1", "CSC207H1")));
+
+        assertEquals(2, byDate.size());
+        List<CalendarTask> onFriday = byDate.get(friday);
+        assertEquals(2, onFriday.size());
+        assertEquals("t1", onFriday.get(0).getId());
+        assertEquals("Lab 6", onFriday.get(0).getTitle());
+        assertEquals("CSC207H1", onFriday.get(0).getCourse());
+        assertEquals("", onFriday.get(1).getCourse());
+        assertTrue(onFriday.get(1).isDone());
+        assertTrue(byDate.get(sunday).get(0).isOverdue());
     }
 }

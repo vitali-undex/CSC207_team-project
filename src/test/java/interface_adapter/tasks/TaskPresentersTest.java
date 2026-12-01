@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -148,5 +149,50 @@ class TaskPresentersTest {
 
         assertEquals("That task no longer exists.", viewModel.getState().getErrorMessage());
         assertEquals(Collections.singletonList("state"), firedEvents);
+    }
+
+    @Test
+    void everyTaskPresenterKeepsTheCalendarInStep() {
+        TaskCalendarViewModel calendar = new TaskCalendarViewModel();
+        List<String> calendarEvents = new ArrayList<>();
+        calendar.addPropertyChangeListener(event -> calendarEvents.add(event.getPropertyName()));
+        LocalDate friday = LocalDate.of(2026, 11, 20);
+
+        new ViewTasksPresenter(viewModel, calendar).prepareSuccessView(
+                new ViewTasksOutputData(ONE_TASK,
+                        Collections.singletonList(new CourseChoice("c1", "CSC207H1"))));
+        CalendarTask shown = calendar.getState().getTasksOn(friday).get(0);
+        assertEquals("Lab 6", shown.getTitle());
+        assertEquals("CSC207H1", shown.getCourse());
+        assertFalse(shown.isDone());
+
+        new CompleteTaskPresenter(viewModel, calendar).prepareSuccessView(
+                new CompleteTaskOutputData("t1", true, Collections.singletonList(
+                        new TaskSummary("t1", "Lab 6", "c1", friday, true, false))));
+        assertTrue(calendar.getState().getTasksOn(friday).get(0).isDone());
+
+        new DeleteTaskPresenter(viewModel, calendar).prepareSuccessView(
+                new DeleteTaskOutputData("t1", Collections.emptyList()));
+        assertTrue(calendar.getState().getTasksOn(friday).isEmpty());
+
+        new AddTaskPresenter(viewModel, calendar).prepareSuccessView(
+                new AddTaskOutputData("t1", ONE_TASK));
+        assertEquals("t1", calendar.getState().getTasksOn(friday).get(0).getId());
+        assertEquals(4, calendarEvents.size());
+    }
+
+    @Test
+    void failuresLeaveTheCalendarAlone() {
+        TaskCalendarViewModel calendar = new TaskCalendarViewModel();
+        List<String> calendarEvents = new ArrayList<>();
+        calendar.addPropertyChangeListener(event -> calendarEvents.add(event.getPropertyName()));
+
+        new AddTaskPresenter(viewModel, calendar).prepareFailView("Please enter a title.");
+        new AddTaskPresenter(viewModel, calendar).preparePastDueConfirmation("Lab 5",
+                LocalDate.of(2026, 11, 15));
+        new CompleteTaskPresenter(viewModel, calendar).prepareFailView("No such task.");
+        new DeleteTaskPresenter(viewModel, calendar).prepareFailView("No such task.");
+
+        assertTrue(calendarEvents.isEmpty());
     }
 }

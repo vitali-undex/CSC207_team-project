@@ -4,36 +4,46 @@ import use_case.complete_task.CompleteTaskOutputBoundary;
 import use_case.complete_task.CompleteTaskOutputData;
 
 /**
- * The presenter for the complete task use case.
+ * The presenter for the complete task use case. The calendar shows the task as
+ * done or not done too.
  */
-public class CompleteTaskPresenter implements CompleteTaskOutputBoundary {
-
-    private final TasksViewModel tasksViewModel;
-    private final TaskRowFormatter formatter = new TaskRowFormatter();
+public class CompleteTaskPresenter extends TaskListPresenter
+        implements CompleteTaskOutputBoundary {
 
     /**
-     * Creates the presenter.
+     * Creates a presenter that updates only the Tasks page.
      *
      * @param tasksViewModel the view model this presenter updates
      */
     public CompleteTaskPresenter(TasksViewModel tasksViewModel) {
-        this.tasksViewModel = tasksViewModel;
+        this(tasksViewModel, new TaskCalendarViewModel());
+    }
+
+    /**
+     * Creates the presenter.
+     *
+     * @param tasksViewModel        the Tasks page's view model
+     * @param taskCalendarViewModel the tasks on the calendar
+     */
+    public CompleteTaskPresenter(TasksViewModel tasksViewModel,
+                                 TaskCalendarViewModel taskCalendarViewModel) {
+        super(tasksViewModel, taskCalendarViewModel);
     }
 
     @Override
     public void prepareSuccessView(CompleteTaskOutputData outputData) {
-        final TasksState state = tasksViewModel.getState();
-        state.setRows(formatter.toRows(outputData.getTasks(), state.getCourseOptions()));
+        final TasksState state = getTasksViewModel().getState();
+        showTaskList(state, outputData.getTasks());
         state.setErrorMessage("");
-        tasksViewModel.setState(state);
-        tasksViewModel.firePropertyChanged();
+        getTasksViewModel().setState(state);
+        getTasksViewModel().firePropertyChanged();
     }
 
     @Override
     public void prepareFailView(String errorMessage) {
-        final TasksState state = tasksViewModel.getState();
+        final TasksState state = getTasksViewModel().getState();
         state.setErrorMessage(errorMessage);
-        tasksViewModel.setState(state);
-        tasksViewModel.firePropertyChanged();
+        getTasksViewModel().setState(state);
+        getTasksViewModel().firePropertyChanged();
     }
 }
