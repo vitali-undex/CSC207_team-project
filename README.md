@@ -129,16 +129,21 @@ controller and presenter, and its part of the UI.
 - **Primary actor:** Student
 - **Preconditions:** None. Tasks work without a Quercus connection, and can be linked to a course when one exists.
 - **Trigger:** The student chooses "Add task", or ticks a task.
-- **Success outcome:** The task list is saved and shown, sorted by due date.
+- **Success outcome:** The task list is saved and shown, sorted by due date, and each task with a due date
+  is on the calendar.
 - **Main success scenario:**
-  1. The student enters a title, an optional course and an optional due date.
+  1. The student enters a title, optionally picks one of their Quercus courses, and optionally a due date.
   2. The system checks that the title is not empty.
   3. The system adds the task and saves the list.
-  4. The system shows the updated list, sorted by due date, with overdue tasks marked.
-  5. Later, the student ticks a task as done, and the system saves it and shows it as done.
+  4. The system shows the updated list, sorted by due date, with overdue tasks marked, and shows the task
+     on the calendar on its due date.
+  5. Later, the student ticks a task as done, and the system saves it and shows it as done, on the list and
+     on the calendar.
 - **Extensions:**
   - **1a.** The due date is in the past: the system asks the student to confirm. If they say no, nothing
     is saved.
+  - **1b.** The student's courses can't be loaded from Quercus: the system says so, and the student can
+    still add the task without a course.
   - **2a.** The title is empty: the system asks for one, and nothing is saved.
   - **5a.** The student ticked a task by mistake: they untick it, and the system saves it and shows it as
     not done.
@@ -196,7 +201,7 @@ is never committed (see [Running the app](#running-the-app)).
 | 2 | `GET /courses/:id/assignments` (uses `due_at`) | Yes, from the command line (Nov 16). Not yet from Java. |
 | 3 | `GET /courses/:id/assignment_groups?include[]=assignments&include[]=submission` | Not yet. Use case 3 runs on made-up demo courses until use case 1 can connect Quercus. |
 | 4 | `GET /announcements?context_codes[]=course_:id` | Yes, from the command line (Nov 16). Not yet from Java. |
-| 5 | None — tasks are stored locally | — |
+| 5 | `GET /courses?enrollment_state=active` (the course menu when adding a task) | From Java after Connect Quercus, tested against a stand-in server (Dec 1). Not yet tried on real Quercus. Tasks themselves are stored locally. |
 
 ## Data persistence
 
@@ -226,6 +231,15 @@ The code follows Clean Architecture, as in the `ca-login` lab code:
 - Design patterns beyond the starter code: use case 3 averages each group with a **Strategy** (by points or
   equally) and wraps it in **Decorators** for syllabus rules (drop lowest, count best, cap at 100%), so a new rule
   is one new class and nothing else changes.
+- Use case 5 reaches the calendar without either use case depending on the other. The four task presenters
+  update two view models: the Tasks page's and `TaskCalendarViewModel`, which the calendar listens to (the
+  lab code's `LoginPresenter` updates more than one view model the same way). The course menu reads courses
+  through `TaskCourseDataAccessInterface`, which `CanvasApiDataAccessObject` implements next to the calendar's
+  interface, so the view tasks interactor never knows about Quercus or HTTP.
+- Animations live only in the view layer. `view.Animator` plays a short animation with a Swing `Timer`, and its
+  speed curve is an `Easing` **Strategy**, so a new curve is one constant. Changing page fades the new page in
+  through a `JLayer` over the page area, so no page knows it is animated; the sidebar highlight slides to the
+  new item, a new task's row glows, a notice says where the task is on the calendar, and errors shake.
 
 ## Team workflow
 
@@ -305,6 +319,8 @@ For command-line experiments with the API, copy `.env.example` to `.env` and fil
 
 **Current state:** `app.Main` opens one window with a sidebar page per finished use case: **Calendar** (use
 case 2, live Quercus after Connect Quercus), **Grades** (use case 3, demo courses), **Tasks** (use case 5, kept in
-memory, so they are gone after the app closes) and **Announcements** (use case 4, demo posts). Connect Quercus
+memory, so they are gone after the app closes) and **Announcements** (use case 4, demo posts). Tasks with a due
+date also show on the Calendar page, and after Connect Quercus the Tasks page's course menu lists your Quercus
+courses. Connect Quercus
 (use case 1) has its own button on the Calendar page for now. Run the unit tests with `mvn test`, or Checkstyle and
 the tests together with `mvn verify`.
