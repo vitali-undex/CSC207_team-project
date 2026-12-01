@@ -197,6 +197,35 @@ class TaskPresentersTest {
     }
 
     @Test
+    void addedTaskIsHighlightedWithANoticeSayingWhereItIsOnTheCalendar() {
+        new AddTaskPresenter(viewModel).prepareSuccessView(new AddTaskOutputData("t1", ONE_TASK));
+
+        TasksState state = viewModel.getState();
+        assertEquals("t1", state.getHighlightedTaskId());
+        assertEquals("Added \"Lab 6\" to your calendar on Fri, Nov 20, 2026.", state.getNotice());
+    }
+
+    @Test
+    void addedTaskWithoutADueDateHasAShortNotice() {
+        new AddTaskPresenter(viewModel).prepareSuccessView(new AddTaskOutputData("t2",
+                Collections.singletonList(new TaskSummary("t2", "Email TA", null, null, false,
+                        false))));
+
+        assertEquals("Added \"Email TA\".", viewModel.getState().getNotice());
+    }
+
+    @Test
+    void laterUpdatesClearTheHighlightAndNotice() {
+        new AddTaskPresenter(viewModel).prepareSuccessView(new AddTaskOutputData("t1", ONE_TASK));
+
+        new CompleteTaskPresenter(viewModel).prepareSuccessView(
+                new CompleteTaskOutputData("t1", true, ONE_TASK));
+
+        assertEquals("", viewModel.getState().getHighlightedTaskId());
+        assertEquals("", viewModel.getState().getNotice());
+    }
+
+    @Test
     void viewTasksSaysWhenTheCoursesCouldNotLoad() {
         new ViewTasksPresenter(viewModel).prepareSuccessView(
                 new ViewTasksOutputData(ONE_TASK, Collections.emptyList(), false));

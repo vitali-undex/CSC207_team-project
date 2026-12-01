@@ -14,6 +14,8 @@ public class TasksState {
     private List<CourseOption> courseOptions = Collections.singletonList(CourseOption.NONE);
     private String errorMessage = "";
     private String pastDueQuestion = "";
+    private String highlightedTaskId = "";
+    private String notice = "";
 
     public List<TaskRow> getRows() {
         return rows;
@@ -62,5 +64,38 @@ public class TasksState {
 
     public void setPastDueQuestion(String pastDueQuestion) {
         this.pastDueQuestion = pastDueQuestion;
+    }
+
+    /**
+     * Returns the task to draw the student's eye to: the one just added.
+     *
+     * @return the task's id, or an empty string if there is none
+     */
+    public String getHighlightedTaskId() {
+        return highlightedTaskId;
+    }
+
+    public void setHighlightedTaskId(String highlightedTaskId) {
+        this.highlightedTaskId = highlightedTaskId;
+    }
+
+    /**
+     * Returns a short confirmation to show after a task was added, such as where
+     * it is on the calendar.
+     *
+     * @return the notice, or an empty string if there is none
+     */
+    public String getNotice() {
+        return notice;
+    }
+
+    public void setNotice(String notice) {
+        this.notice = notice;
+    }
+
+    /** Clears the highlighted task and the notice, once they have been shown. */
+    public void clearAttention() {
+        highlightedTaskId = "";
+        notice = "";
     }
 }

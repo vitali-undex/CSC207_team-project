@@ -35,6 +35,7 @@ public class CompleteTaskPresenter extends TaskListPresenter
         final TasksState state = getTasksViewModel().getState();
         showTaskList(state, outputData.getTasks());
         state.setErrorMessage("");
+        state.clearAttention();
         getTasksViewModel().setState(state);
         getTasksViewModel().firePropertyChanged();
     }
@@ -43,6 +44,7 @@ public class CompleteTaskPresenter extends TaskListPresenter
     public void prepareFailView(String errorMessage) {
         final TasksState state = getTasksViewModel().getState();
         state.setErrorMessage(errorMessage);
+        state.clearAttention();
         getTasksViewModel().setState(state);
         getTasksViewModel().firePropertyChanged();
     }

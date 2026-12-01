@@ -34,6 +34,7 @@ public class DeleteTaskPresenter extends TaskListPresenter implements DeleteTask
         final TasksState state = getTasksViewModel().getState();
         showTaskList(state, outputData.getTasks());
         state.setErrorMessage("");
+        state.clearAttention();
         getTasksViewModel().setState(state);
         getTasksViewModel().firePropertyChanged();
     }
@@ -42,6 +43,7 @@ public class DeleteTaskPresenter extends TaskListPresenter implements DeleteTask
     public void prepareFailView(String errorMessage) {
         final TasksState state = getTasksViewModel().getState();
         state.setErrorMessage(errorMessage);
+        state.clearAttention();
         getTasksViewModel().setState(state);
         getTasksViewModel().firePropertyChanged();
     }

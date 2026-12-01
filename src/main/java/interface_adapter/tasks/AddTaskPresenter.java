@@ -2,6 +2,7 @@ package interface_adapter.tasks;
 
 import use_case.add_task.AddTaskOutputBoundary;
 import use_case.add_task.AddTaskOutputData;
+import use_case.tasks.TaskSummary;
 
 import java.time.LocalDate;
 
@@ -37,6 +38,8 @@ public class AddTaskPresenter extends TaskListPresenter implements AddTaskOutput
         showTaskList(state, outputData.getTasks());
         state.setErrorMessage("");
         state.setPastDueQuestion("");
+        state.setHighlightedTaskId(outputData.getAddedTaskId());
+        state.setNotice(addedNotice(outputData));
         getTasksViewModel().setState(state);
         getTasksViewModel().firePropertyChanged(TasksViewModel.TASK_ADDED);
     }
@@ -46,6 +49,7 @@ public class AddTaskPresenter extends TaskListPresenter implements AddTaskOutput
         final TasksState state = getTasksViewModel().getState();
         state.setErrorMessage(errorMessage);
         state.setPastDueQuestion("");
+        state.clearAttention();
         getTasksViewModel().setState(state);
         getTasksViewModel().firePropertyChanged();
     }
@@ -54,6 +58,7 @@ public class AddTaskPresenter extends TaskListPresenter implements AddTaskOutput
     public void preparePastDueConfirmation(String title, LocalDate dueDate) {
         final TasksState state = getTasksViewModel().getState();
         state.setErrorMessage("");
+        state.clearAttention();
         state.setPastDueQuestion("\"" + title + "\" was due on "
                 + getFormatter().formatDate(dueDate)
                 + ", which has already passed. Add it anyway?");
@@ -61,4 +66,16 @@ public class AddTaskPresenter extends TaskListPresenter implements AddTaskOutput
         getTasksViewModel().firePropertyChanged(TasksViewModel.PAST_DUE_QUESTION);
     }
 
+    private String addedNotice(AddTaskOutputData outputData) {
+        for (TaskSummary task : outputData.getTasks()) {
+            if (task.getId().equals(outputData.getAddedTaskId())) {
+                if (task.getDueDate() == null) {
+                    return "Added \"" + task.getTitle() + "\".";
+                }
+                return "Added \"" + task.getTitle() + "\" to your calendar on "
+                        + getFormatter().formatDate(task.getDueDate()) + ".";
+            }
+        }
+        return "";
+    }
 }

@@ -57,6 +57,7 @@ public class ViewTasksPresenter extends TaskListPresenter implements ViewTasksOu
         else {
             state.setErrorMessage(TasksViewModel.COURSES_UNAVAILABLE_MESSAGE);
         }
+        state.clearAttention();
         getTasksViewModel().setState(state);
         getTasksViewModel().firePropertyChanged();
     }
