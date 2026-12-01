@@ -32,6 +32,7 @@ import view.TasksView;
 import javax.swing.JFrame;
 import javax.swing.WindowConstants;
 import java.time.Clock;
+import java.util.List;
 
 /**
  * Creates every object in the app and connects them, as in the ca-login lab
@@ -150,7 +151,7 @@ public class AppBuilder {
     public AppBuilder addViewTasksUseCase() {
         final ViewTasksOutputBoundary presenter = new ViewTasksPresenter(tasksViewModel);
         final ViewTasksInputBoundary interactor =
-                new ViewTasksInteractor(taskDataAccessObject, presenter, clock);
+                new ViewTasksInteractor(taskDataAccessObject, () -> List.of(), presenter, clock);
         viewTasksController = new ViewTasksController(interactor);
         return this;
     }

@@ -5,7 +5,8 @@ import entity.Task;
 import java.util.List;
 
 /**
- * The storage the view tasks use case needs.
+ * The task storage the view tasks use case needs. The courses come from
+ * {@link TaskCourseDataAccessInterface}.
  */
 public interface ViewTasksDataAccessInterface {
 
@@ -15,11 +16,4 @@ public interface ViewTasksDataAccessInterface {
      * @return the saved tasks
      */
     List<Task> getAllTasks();
-
-    /**
-     * Returns the courses a task can be linked to.
-     *
-     * @return the saved courses, or an empty list if there are none
-     */
-    List<CourseChoice> getSavedCourses();
 }

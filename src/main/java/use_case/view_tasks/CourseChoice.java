@@ -1,8 +1,8 @@
 package use_case.view_tasks;
 
 /**
- * A course the student can link a task to. Until the course list from
- * Quercus is saved, there are none.
+ * A course the student can link a task to: one of their Quercus courses. Until
+ * Quercus is connected, there are none.
  */
 public class CourseChoice {
 
