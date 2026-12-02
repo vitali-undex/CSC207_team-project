@@ -9,6 +9,7 @@ import entity.Assignment;
 import entity.Course;
 import use_case.view_deadlines_calendar.CalendarAssignmentDataAccessInterface;
 import use_case.view_deadlines_calendar.CalendarSnapshot;
+import use_case.view_tasks.TaskCourseDataAccessInterface;
 
 import java.io.IOException;
 import java.net.URI;
@@ -28,11 +29,17 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Reads assignments for all active courses of one Canvas account. */
-public final class CanvasApiDataAccessObject implements CalendarAssignmentDataAccessInterface {
+/**
+ * Reads the active courses of one Canvas account, and the assignments in them.
+ * The calendar uses the assignments, and the tasks tab uses the courses.
+ */
+public final class CanvasApiDataAccessObject implements CalendarAssignmentDataAccessInterface,
+        TaskCourseDataAccessInterface {
     private static final Pattern NEXT_LINK =
             Pattern.compile("<([^>]+)>\\s*;\\s*rel=\"?next\"?(?=\\s*[,;]|\\s*$)");
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    private static final String ACTIVE_COURSES =
+            "/api/v1/courses?enrollment_state=active&per_page=100";
 
     private final HttpClient client;
     private final URI origin;
@@ -48,17 +55,24 @@ public final class CanvasApiDataAccessObject implements CalendarAssignmentDataAc
     }
 
     @Override
+    public List<Course> getCourses() throws IOException {
+        try {
+            return loadCourses();
+        }
+        catch (JsonParseException | IllegalStateException
+                | UnsupportedOperationException exception) {
+            throw new IOException("Invalid Canvas response.", exception);
+        }
+    }
+
+    @Override
     public CalendarSnapshot loadAssignments() throws IOException {
         final List<Course> courses = new ArrayList<>();
         final List<Assignment> assignments = new ArrayList<>();
         try {
-            for (JsonObject course
-                    : loadPages("/api/v1/courses?enrollment_state=active&per_page=100")) {
-                final String id = requiredText(course, "id");
-                final String name = requiredText(course, "name");
-                final String code = optionalText(course, "course_code");
-                courses.add(new Course(id, code == null || code.isBlank() ? name : code, name));
-
+            courses.addAll(loadCourses());
+            for (Course course : courses) {
+                final String id = course.getId();
                 final String path =
                         "/api/v1/courses/" + URLEncoder.encode(id, StandardCharsets.UTF_8)
                         + "/assignments?override_assignment_dates=true&per_page=100";
@@ -78,6 +92,25 @@ public final class CanvasApiDataAccessObject implements CalendarAssignmentDataAc
             throw new IOException("Invalid Canvas response.", exception);
         }
         return new CalendarSnapshot(courses, assignments, clock.instant());
+    }
+
+    /**
+     * Loads the account's active courses. Canvas lists a course whose dates have
+     * not started or have ended with only its id and "access_restricted_by_date",
+     * and no name, so those are skipped instead of failing the whole load.
+     */
+    private List<Course> loadCourses() throws IOException {
+        final List<Course> courses = new ArrayList<>();
+        for (JsonObject course : loadPages(ACTIVE_COURSES)) {
+            final JsonElement restricted = course.get("access_restricted_by_date");
+            if (restricted == null || restricted.isJsonNull() || !restricted.getAsBoolean()) {
+                final String id = requiredText(course, "id");
+                final String name = requiredText(course, "name");
+                final String code = optionalText(course, "course_code");
+                courses.add(new Course(id, code == null || code.isBlank() ? name : code, name));
+            }
+        }
+        return courses;
     }
 
     private List<JsonObject> loadPages(String path) throws IOException {
