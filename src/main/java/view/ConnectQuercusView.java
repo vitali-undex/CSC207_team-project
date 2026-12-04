@@ -15,6 +15,7 @@ import javax.swing.SwingWorker;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.beans.PropertyChangeEvent;
 import java.util.Arrays;
 import java.util.concurrent.ExecutionException;
@@ -38,6 +39,11 @@ public final class ConnectQuercusView extends JPanel {
 
         final JPanel labels = new JPanel(new BorderLayout(0, 3));
         labels.setOpaque(false);
+        account.setFont(account.getFont().deriveFont(Font.BOLD, 14f));
+        account.setForeground(new Color(0x0F172A));
+        account.setBorder(BorderFactory.createEmptyBorder(0, 0, 2, 0));
+        status.setFont(status.getFont().deriveFont(12f));
+        status.setForeground(new Color(0x64748B));
         labels.add(account, BorderLayout.NORTH);
         labels.add(status, BorderLayout.CENTER);
         add(labels, BorderLayout.CENTER);

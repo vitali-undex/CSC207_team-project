@@ -18,7 +18,10 @@ final class CanvasCourseMapper {
     static List<Course> loadActiveCourses(CanvasHttpTransport transport) throws IOException {
         final List<Course> courses = new ArrayList<>();
         for (JsonObject course : transport.getPagedJson(ACTIVE_COURSES)) {
-            courses.add(map(course));
+            final String name = CanvasJson.optionalText(course, "name");
+            if (name != null && !name.isBlank()) {
+                courses.add(map(course));
+            }
         }
         return List.copyOf(courses);
     }

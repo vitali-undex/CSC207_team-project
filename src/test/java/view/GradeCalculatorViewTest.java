@@ -91,6 +91,10 @@ class GradeCalculatorViewTest {
             assertFalse(table.isCellEditable(0, GRADED_COLUMN));
             assertTrue(view.getCalculateButton().isEnabled());
             assertEquals(GradeCalculatorPresenter.ENTER_WEIGHTS_MESSAGE, view.getDetailLabel().getText());
+            assertEquals("Demo data — Connect Quercus to see your grades",
+                    view.getConnectionHintLabel().getText());
+            view.setConnected(true);
+            assertEquals("Connected to Quercus", view.getConnectionHintLabel().getText());
         });
     }
 

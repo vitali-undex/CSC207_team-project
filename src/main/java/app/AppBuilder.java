@@ -5,6 +5,10 @@ import data_access.CanvasAnnouncementsDataAccessObject;
 import data_access.CanvasApiDataAccessObject;
 import data_access.CanvasConnectionManager;
 import data_access.CanvasGradeDataAccessObject;
+import data_access.DemoAnnouncementsDataAccessObject;
+import data_access.DemoFallbackAnnouncementsDataAccessObject;
+import data_access.DemoFallbackGradeDataAccessObject;
+import data_access.DemoGradeDataAccessObject;
 import data_access.InMemoryTaskDataAccessObject;
 import data_access.JsonCalendarDataAccessObject;
 import data_access.JsonGradingSchemeDataAccessObject;
@@ -123,6 +127,12 @@ public class AppBuilder {
     }
 
     private void refreshConnectedFeatures(ConnectQuercusOutputData account) {
+        if (gradeCalculatorView != null) {
+            gradeCalculatorView.setConnected(true);
+        }
+        if (announcementsView != null) {
+            announcementsView.setConnected(true);
+        }
         if (calendarView != null) {
             final LocalDate selectedDate = calendarView.getSelectedDate();
             calendarView = new CalendarAppBuilder().build(
@@ -153,7 +163,9 @@ public class AppBuilder {
      */
     public AppBuilder addGradeCalculatorView() {
         gradeCalculatorView = new GradeCalculatorAppBuilder().buildAsync(
-                new CanvasGradeDataAccessObject(connectionManager),
+                new DemoFallbackGradeDataAccessObject(connectionManager,
+                        new CanvasGradeDataAccessObject(connectionManager),
+                        new DemoGradeDataAccessObject()),
                 new JsonGradingSchemeDataAccessObject(GradeCalculatorMain.schemeFile()));
         shell.addPage("Grades", "Your current grade from each syllabus",
                 gradeCalculatorView, false);
@@ -167,7 +179,9 @@ public class AppBuilder {
      */
     public AppBuilder addAnnouncementsView() {
         announcementsView = AnnouncementsAppBuilder.buildAsyncView(
-                new CanvasAnnouncementsDataAccessObject(connectionManager));
+                new DemoFallbackAnnouncementsDataAccessObject(connectionManager,
+                        new CanvasAnnouncementsDataAccessObject(connectionManager),
+                        new DemoAnnouncementsDataAccessObject()));
         shell.addPage("Announcements", "New posts from all your courses", announcementsView, true);
         return this;
     }

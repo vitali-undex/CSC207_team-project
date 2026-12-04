@@ -35,7 +35,8 @@ One story per team member, each led by one person (see [MVP](#mvp)).
 
 - **Login became "Connect my Quercus account" (story 1).** The provided login starter code already does
   sign-up and log-in, so a login story risks being graded as minimal. Connecting with a Quercus token is
-  distinct, and it is where the app's API work starts. Each student's data is still saved under their account.
+  distinct, and it is where the app's API work starts. The connected identity and courses stay in memory only;
+  the app does not persist a Quercus account.
 - **"Read all course information from Quercus and fill out the app" became "My own tasks" (story 5).** Reading
   from Quercus is *how* stories 1–4 work, not a separate goal for the student. As its own story it overlaps with
   all the others (the rubric's scope row) and describes implementation (the specification row). The Quercus API
@@ -55,12 +56,13 @@ controller and presenter, and its part of the UI.
 - **Primary actor:** Student
 - **Preconditions:** The student has a Quercus personal access token (Quercus → Account → Settings → New access token).
 - **Trigger:** The student opens the app for the first time, or chooses "Connect Quercus".
-- **Success outcome:** The account is saved and the student's current courses are shown.
+- **Success outcome:** The validated connection and the student's current courses are shown; the account is not saved.
 - **Main success scenario:**
   1. The student enters their Quercus address and access token.
   2. The system checks the token with Quercus.
   3. The system loads the student's active courses.
-  4. The system saves the account and the course list.
+  4. The system keeps the account and course list in memory for this run; it does not persist the account,
+     course list or access token.
   5. The system shows the student's name and their courses.
 - **Extensions:**
   - **2a.** The token is rejected: the system says the token is invalid or expired, and nothing is saved.
@@ -201,13 +203,14 @@ is never committed (see [Running the app](#running-the-app)).
 ## Data persistence
 
 The app saves local feature data as JSON files in the user's home directory (`~/.quercus-tracker/`), never in
-the repo. The student identity, active course list, and bearer token are runtime-only; the token is never serialized:
+the repo. The connected identity, active course list, and bearer token are runtime-only; no connected account is
+persisted, and the token is never serialized:
 
 - cached calendar snapshots (use case 2)
 - grading schemes (use case 3, `grading-schemes.json`, one entry per course)
 - tasks (use case 5; currently held in memory)
 
-Announcements and the connected account are not persisted by the current connection flow.
+Announcements are not persisted by the current connection flow.
 
 ## Architecture
 
@@ -280,6 +283,7 @@ From the Quercus project timeline:
 - [ ] **Milestone 3** (Nov 27): at least one unit test per interactor; all use cases integrated.
 - [ ] **Milestone 4** (Dec 4): 100% line coverage for the entity and use case layers; bugs fixed; presentation rehearsed.
 - [ ] **Presentations:** Dec 7/8 in lab. Every member presents; the demo shows each member's story working.
+- The final demo should show both saving and loading.
 
 ## Future extensions
 
@@ -304,6 +308,6 @@ For command-line experiments with the API, copy `.env.example` to `.env` and fil
 — never commit a token.
 
 **Current state:** `app.Main` opens one window with **Calendar**, **Grades**, **Announcements**, and **Tasks** pages.
-Connecting a Quercus account refreshes the first three from its active courses; tasks remain local and in memory.
-The standalone calendar launcher uses the same connection flow. Run tests with `mvn test`, or Checkstyle and tests
-together with `mvn verify`.
+Before connecting, Grades and Announcements show clearly labelled synthetic demo data; connecting a Quercus account
+refreshes the first three pages from its active courses. Tasks remain local and in memory. The standalone calendar
+launcher uses the same connection flow. Run tests with `mvn test`, or Checkstyle and tests together with `mvn verify`.

@@ -38,6 +38,24 @@ class CanvasAccountDataAccessObjectTest {
     }
 
     @Test
+    void skipsCoursesWithoutNamesAndKeepsNamedCourses() throws IOException {
+        final HttpServer server = accountServer(200,
+                "[{\"id\":41,\"course_code\":\"CLOSED\"},"
+                        + "{\"id\":42,\"name\":\"Software Design\","
+                        + "\"course_code\":\"CSC207\"}]");
+        server.start();
+        try {
+            final CanvasConnectionManager manager = new CanvasConnectionManager();
+            final ConnectQuercusOutputData account = dao(manager).connect(origin(server), "token");
+            assertEquals(1, account.getCourses().size());
+            assertEquals("42", account.getCourses().get(0).getId());
+        }
+        finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void acceptsAnAccountWithNoActiveCourses() throws IOException {
         final HttpServer server = accountServer(200, "[]");
         server.start();

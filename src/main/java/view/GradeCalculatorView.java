@@ -60,6 +60,8 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     private static final String PRIMARY_STYLE = "background: #4F46E5; foreground: #FFFFFF; "
             + "borderWidth: 0; focusWidth: 0; font: bold; margin: 6,16,6,16";
     private static final String NO_VALUE = "—";
+    private static final String DEMO_CONNECTION_HINT =
+            "Demo data — Connect Quercus to see your grades";
     private static final float VALUE_SIZE = 28f;
     private static final float CAPTION_SIZE = 11f;
     private static final int GAP = 8;
@@ -87,6 +89,7 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     private final JLabel gradeLabel = valueLabel();
     private final JLabel gradedLabel = valueLabel();
     private final JLabel groupsLabel = valueLabel();
+    private final JLabel connectionHint = new JLabel(DEMO_CONNECTION_HINT);
     private final JLabel detailLabel = new JLabel(" ");
     private final JLabel errorLabel = new JLabel(" ");
     private final List<String> rowGroupIds = new ArrayList<>();
@@ -146,6 +149,11 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
         }
     }
 
+    /** Updates the source note after the shared account connection changes. */
+    public void setConnected(boolean connected) {
+        connectionHint.setText(connected ? "Connected to Quercus" : DEMO_CONNECTION_HINT);
+    }
+
     @Override
     public void propertyChange(PropertyChangeEvent event) {
         final GradeCalculatorState state = viewModel.getState();
@@ -187,9 +195,12 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     }
 
     private JComponent buildMessages() {
+        connectionHint.setForeground(MUTED);
+        connectionHint.setFont(connectionHint.getFont().deriveFont(Font.BOLD, CAPTION_SIZE));
         detailLabel.setForeground(MUTED);
         errorLabel.setForeground(ERROR);
-        final JPanel messages = transparent(new GridLayout(2, 1));
+        final JPanel messages = transparent(new GridLayout(3, 1));
+        messages.add(connectionHint);
         messages.add(errorLabel);
         messages.add(detailLabel);
         return messages;
@@ -414,5 +425,9 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
 
     JLabel getErrorLabel() {
         return errorLabel;
+    }
+
+    JLabel getConnectionHintLabel() {
+        return connectionHint;
     }
 }
