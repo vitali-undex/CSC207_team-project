@@ -1,9 +1,21 @@
 package app;
 
+import data_access.CanvasAccountDataAccessObject;
+import data_access.CanvasAnnouncementsDataAccessObject;
+import data_access.CanvasApiDataAccessObject;
+import data_access.CanvasConnectionManager;
+import data_access.CanvasGradeDataAccessObject;
+import data_access.DemoAnnouncementsDataAccessObject;
+import data_access.DemoFallbackAnnouncementsDataAccessObject;
+import data_access.DemoFallbackGradeDataAccessObject;
 import data_access.DemoGradeDataAccessObject;
 import data_access.InMemoryTaskDataAccessObject;
+import data_access.JsonCalendarDataAccessObject;
 import data_access.JsonGradingSchemeDataAccessObject;
 import entity.TaskFactory;
+import interface_adapter.connect_quercus.ConnectQuercusController;
+import interface_adapter.connect_quercus.ConnectQuercusPresenter;
+import interface_adapter.connect_quercus.ConnectQuercusViewModel;
 import interface_adapter.tasks.AddTaskController;
 import interface_adapter.tasks.AddTaskPresenter;
 import interface_adapter.tasks.CompleteTaskController;
@@ -20,19 +32,32 @@ import use_case.add_task.AddTaskOutputBoundary;
 import use_case.complete_task.CompleteTaskInputBoundary;
 import use_case.complete_task.CompleteTaskInteractor;
 import use_case.complete_task.CompleteTaskOutputBoundary;
+import use_case.connect_quercus.ConnectQuercusDataAccessInterface;
+import use_case.connect_quercus.ConnectQuercusInputBoundary;
+import use_case.connect_quercus.ConnectQuercusInteractor;
+import use_case.connect_quercus.ConnectQuercusOutputBoundary;
+import use_case.connect_quercus.ConnectQuercusOutputData;
 import use_case.delete_task.DeleteTaskInputBoundary;
 import use_case.delete_task.DeleteTaskInteractor;
 import use_case.delete_task.DeleteTaskOutputBoundary;
 import use_case.view_tasks.TaskCourseDataAccessInterface;
 import use_case.view_tasks.ViewTasksInteractor;
+import view.AnnouncementsView;
 import view.AppShell;
+import view.CalendarView;
+import view.ConnectQuercusView;
 import view.GradeCalculatorView;
 import view.TasksView;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
+import java.net.http.HttpClient;
+import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
@@ -47,6 +72,8 @@ public class AppBuilder {
 
     private final AppShell shell = new AppShell("Quercus Tracker", "CSC207 team project");
     private final Clock clock = Clock.systemDefaultZone();
+    private final Clock calendarClock = Clock.system(ZoneId.of("America/Toronto"));
+    private final CanvasConnectionManager connectionManager = new CanvasConnectionManager();
 
     // Tasks are kept in memory until they are saved to a JSON file.
     private final InMemoryTaskDataAccessObject taskDataAccessObject =
@@ -64,31 +91,96 @@ public class AppBuilder {
     private TasksView tasksView;
     private ViewTasksPresenter viewTasksPresenter;
     private ViewTasksController viewTasksController;
+    private CalendarView calendarView;
     private GradeCalculatorView gradeCalculatorView;
+    private AnnouncementsView announcementsView;
 
     /**
-     * Adds the "Calendar" page (use case 2), with its Connect Quercus button. It
-     * also shows the student's tasks (use case 5), and connecting Quercus fills the
-     * Tasks page's course menu.
+     * Adds the "Calendar" page (use case 2) and the app-wide Connect Quercus control
+     * (use case 1). The calendar also shows the student's tasks (use case 5), and
+     * connecting Quercus fills the Tasks page's course menu.
      *
      * @return this builder
      */
     public AppBuilder addCalendarView() {
+        calendarView = new CalendarAppBuilder().buildPreview(calendarClock, taskCalendarViewModel);
         shell.addPage("Calendar", "Every Quercus deadline and your own tasks, day by day",
-                DeadlineCalendarMain.createCalendarPanel(taskCalendarViewModel,
-                        this::useQuercusCourses), false);
+                calendarView, false);
+        addConnectQuercusControl();
         return this;
     }
 
+    private void addConnectQuercusControl() {
+        final ConnectQuercusViewModel viewModel = new ConnectQuercusViewModel();
+        final ConnectQuercusPresenter screenPresenter =
+                new ConnectQuercusPresenter(viewModel, SwingUtilities::invokeLater);
+        final ConnectQuercusOutputBoundary presenter = new ConnectQuercusOutputBoundary() {
+            @Override
+            public void prepareSuccessView(ConnectQuercusOutputData outputData) {
+                screenPresenter.prepareSuccessView(outputData);
+                SwingUtilities.invokeLater(() -> refreshConnectedFeatures(outputData));
+            }
+
+            @Override
+            public void prepareFailView(String errorMessage) {
+                screenPresenter.prepareFailView(errorMessage);
+            }
+        };
+        final HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        final ConnectQuercusDataAccessInterface dataAccess =
+                new CanvasAccountDataAccessObject(client, connectionManager);
+        final ConnectQuercusInputBoundary interactor =
+                new ConnectQuercusInteractor(dataAccess, presenter);
+        final ConnectQuercusController controller = new ConnectQuercusController(interactor);
+        shell.setConnectionControl(new ConnectQuercusView(controller, viewModel));
+    }
+
+    private void refreshConnectedFeatures(ConnectQuercusOutputData account) {
+        if (gradeCalculatorView != null) {
+            gradeCalculatorView.setConnected(true);
+        }
+        if (announcementsView != null) {
+            announcementsView.setConnected(true);
+        }
+        if (calendarView != null) {
+            final LocalDate selectedDate = calendarView.getSelectedDate();
+            calendarView = new CalendarAppBuilder().build(
+                    new CanvasApiDataAccessObject(connectionManager, calendarClock),
+                    new JsonCalendarDataAccessObject(calendarCacheFile(account.getUserId())),
+                    calendarClock, taskCalendarViewModel);
+            shell.replacePage("Calendar", calendarView);
+            calendarView.open(selectedDate);
+        }
+        useQuercusCourses(new CanvasApiDataAccessObject(connectionManager, calendarClock));
+        if (gradeCalculatorView != null) {
+            gradeCalculatorView.open();
+        }
+        if (announcementsView != null) {
+            announcementsView.open();
+        }
+    }
+
+    private static Path calendarCacheFile(String userId) {
+        final String safeId = userId.replaceAll("[^A-Za-z0-9_-]", "_");
+        return Path.of(System.getProperty("user.home"), ".quercus-tracker",
+                "deadlines-" + safeId + ".json");
+    }
+
     /**
-     * Adds the "Grades" page (use case 3), on made-up demo courses for now.
+     * Adds the "Grades" page (use case 3), backed by the active Canvas account.
      *
      * @return this builder
      */
     public AppBuilder addGradeCalculatorView() {
-        gradeCalculatorView = new GradeCalculatorAppBuilder().build(new DemoGradeDataAccessObject(),
+        gradeCalculatorView = new GradeCalculatorAppBuilder().buildAsync(
+                new DemoFallbackGradeDataAccessObject(connectionManager,
+                        new CanvasGradeDataAccessObject(connectionManager),
+                        new DemoGradeDataAccessObject()),
                 new JsonGradingSchemeDataAccessObject(GradeCalculatorMain.schemeFile()));
-        shell.addPage("Grades", "Your current grade from each syllabus · demo courses for now",
+        shell.addPage("Grades", "Your current grade from each syllabus",
                 gradeCalculatorView, false);
         return this;
     }
@@ -99,8 +191,11 @@ public class AppBuilder {
      * @return this builder
      */
     public AppBuilder addAnnouncementsView() {
-        shell.addPage("Announcements", "New posts from all your courses",
-                AnnouncementsAppBuilder.buildView(), true);
+        announcementsView = AnnouncementsAppBuilder.buildAsyncView(
+                new DemoFallbackAnnouncementsDataAccessObject(connectionManager,
+                        new CanvasAnnouncementsDataAccessObject(connectionManager),
+                        new DemoAnnouncementsDataAccessObject()));
+        shell.addPage("Announcements", "New posts from all your courses", announcementsView, true);
         return this;
     }
 

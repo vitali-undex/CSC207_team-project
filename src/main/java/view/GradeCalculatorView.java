@@ -17,6 +17,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -30,6 +31,7 @@ import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
 
 /**
  * The grade calculator screen: pick a course, copy each assignment group's
@@ -58,6 +60,8 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     private static final String PRIMARY_STYLE = "background: #4F46E5; foreground: #FFFFFF; "
             + "borderWidth: 0; focusWidth: 0; font: bold; margin: 6,16,6,16";
     private static final String NO_VALUE = "—";
+    private static final String DEMO_CONNECTION_HINT =
+            "Demo data — Connect Quercus to see your grades";
     private static final float VALUE_SIZE = 28f;
     private static final float CAPTION_SIZE = 11f;
     private static final int GAP = 8;
@@ -66,6 +70,7 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
 
     private final GradeCalculatorViewModel viewModel;
     private final GradeCalculatorController controller;
+    private final boolean backgroundDataAccess;
     private final JComboBox<Choice> courseBox = new JComboBox<>();
     private final JComboBox<Choice> averagingBox = new JComboBox<>();
     private final DefaultTableModel tableModel = new DefaultTableModel(COLUMN_NAMES, 0) {
@@ -84,6 +89,7 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     private final JLabel gradeLabel = valueLabel();
     private final JLabel gradedLabel = valueLabel();
     private final JLabel groupsLabel = valueLabel();
+    private final JLabel connectionHint = new JLabel(DEMO_CONNECTION_HINT);
     private final JLabel detailLabel = new JLabel(" ");
     private final JLabel errorLabel = new JLabel(" ");
     private final List<String> rowGroupIds = new ArrayList<>();
@@ -97,9 +103,16 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
      */
     public GradeCalculatorView(GradeCalculatorViewModel viewModel,
                                GradeCalculatorController controller) {
+        this(viewModel, controller, false);
+    }
+
+    /** Creates a screen that optionally performs data-access work off the Swing event thread. */
+    public GradeCalculatorView(GradeCalculatorViewModel viewModel,
+                               GradeCalculatorController controller, boolean backgroundDataAccess) {
         super(new BorderLayout(0, GAP * 2));
         this.viewModel = viewModel;
         this.controller = controller;
+        this.backgroundDataAccess = backgroundDataAccess;
         viewModel.addPropertyChangeListener(this);
         setOpaque(false);
 
@@ -119,11 +132,26 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
      * Loads the courses and shows the first one.
      */
     public void open() {
-        controller.loadCourses();
-        final List<Choice> courses = viewModel.getState().getCourses();
-        if (!courses.isEmpty()) {
-            controller.selectCourse(courses.get(0).getId());
+        if (backgroundDataAccess) {
+            runDataAccess(controller::loadCourses, () -> {
+                final List<Choice> courses = viewModel.getState().getCourses();
+                if (!courses.isEmpty()) {
+                    selectCourse(courses.get(0).getId());
+                }
+            });
         }
+        else {
+            controller.loadCourses();
+            final List<Choice> courses = viewModel.getState().getCourses();
+            if (!courses.isEmpty()) {
+                controller.selectCourse(courses.get(0).getId());
+            }
+        }
+    }
+
+    /** Updates the source note after the shared account connection changes. */
+    public void setConnected(boolean connected) {
+        connectionHint.setText(connected ? "Connected to Quercus" : DEMO_CONNECTION_HINT);
     }
 
     @Override
@@ -167,9 +195,12 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     }
 
     private JComponent buildMessages() {
+        connectionHint.setForeground(MUTED);
+        connectionHint.setFont(connectionHint.getFont().deriveFont(Font.BOLD, CAPTION_SIZE));
         detailLabel.setForeground(MUTED);
         errorLabel.setForeground(ERROR);
-        final JPanel messages = transparent(new GridLayout(2, 1));
+        final JPanel messages = transparent(new GridLayout(3, 1));
+        messages.add(connectionHint);
         messages.add(errorLabel);
         messages.add(detailLabel);
         return messages;
@@ -236,8 +267,57 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     private void courseChosen() {
         final Choice course = (Choice) courseBox.getSelectedItem();
         if (!updating && course != null) {
-            controller.selectCourse(course.getId());
+            if (backgroundDataAccess) {
+                selectCourse(course.getId());
+            }
+            else {
+                controller.selectCourse(course.getId());
+            }
         }
+    }
+
+    private void selectCourse(String courseId) {
+        runDataAccess(() -> controller.selectCourse(courseId), null);
+    }
+
+    private void runDataAccess(Runnable request, Runnable after) {
+        courseBox.setEnabled(false);
+        calculateButton.setEnabled(false);
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() {
+                request.run();
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                }
+                catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    showUnexpectedLoadFailure();
+                }
+                catch (ExecutionException exception) {
+                    showUnexpectedLoadFailure();
+                }
+                finally {
+                    courseBox.setEnabled(true);
+                    calculateButton.setEnabled(tableModel.getRowCount() > 0);
+                }
+                if (after != null) {
+                    after.run();
+                }
+            }
+        }.execute();
+    }
+
+    private void showUnexpectedLoadFailure() {
+        final GradeCalculatorState state = viewModel.getState();
+        state.setErrorMessage("Couldn't load your grades. Please try again.");
+        viewModel.setState(state);
+        viewModel.firePropertyChanged(GradeCalculatorViewModel.ERROR_PROPERTY);
     }
 
     private void calculate() {
@@ -251,7 +331,14 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
                     averaging.getId(), cellText(row, DROP_COLUMN), cellText(row, KEEP_BEST_COLUMN),
                     Boolean.TRUE.equals(tableModel.getValueAt(row, CAP_COLUMN))));
         }
-        controller.calculate(viewModel.getState().getCourseId(), entries);
+        final Runnable request = () ->
+                controller.calculate(viewModel.getState().getCourseId(), entries);
+        if (backgroundDataAccess) {
+            runDataAccess(request, null);
+        }
+        else {
+            request.run();
+        }
     }
 
     private String cellText(int row, int column) {
@@ -338,5 +425,9 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
 
     JLabel getErrorLabel() {
         return errorLabel;
+    }
+
+    JLabel getConnectionHintLabel() {
+        return connectionHint;
     }
 }
