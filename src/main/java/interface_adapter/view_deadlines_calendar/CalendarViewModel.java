@@ -1,7 +1,5 @@
 package interface_adapter.view_deadlines_calendar;
 
-import use_case.view_deadlines_calendar.DeadlineSummary;
-
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.time.LocalDate;
@@ -14,7 +12,7 @@ public final class CalendarViewModel {
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
     private YearMonth month;
     private LocalDate selectedDate;
-    private Map<LocalDate, List<DeadlineSummary>> deadlines = Map.of();
+    private Map<LocalDate, List<CalendarDeadline>> deadlines = Map.of();
     private String status = "";
     private boolean loading;
 
@@ -51,7 +49,7 @@ public final class CalendarViewModel {
     /** Applies deadlines and a status message if the loaded month is still displayed. */
     public void showMonth(
             YearMonth loadedMonth, Map<LocalDate,
-            List<DeadlineSummary>> loadedDeadlines,
+            List<CalendarDeadline>> loadedDeadlines,
                           String message) {
         if (month.equals(loadedMonth)) {
             deadlines = loadedDeadlines;
@@ -79,7 +77,7 @@ public final class CalendarViewModel {
     }
 
     /** Returns the deadlines for the date, or an empty list if there are none. */
-    public List<DeadlineSummary> getDeadlines(LocalDate date) {
+    public List<CalendarDeadline> getDeadlines(LocalDate date) {
         return deadlines.getOrDefault(date, List.of());
     }
 

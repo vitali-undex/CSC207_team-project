@@ -1,8 +1,8 @@
 package view;
 
+import interface_adapter.read_announcements.AnnouncementItem;
 import interface_adapter.read_announcements.AnnouncementsViewModel;
 import interface_adapter.read_announcements.ReadAnnouncementsController;
-import use_case.read_announcements.AnnouncementSummary;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
@@ -50,8 +50,8 @@ public final class AnnouncementsView extends JPanel {
     private final AnnouncementsViewModel viewModel;
     private final boolean backgroundDataAccess;
     private final JButton refresh = new JButton("Refresh");
-    private final DefaultListModel<AnnouncementSummary> listModel = new DefaultListModel<>();
-    private final JList<AnnouncementSummary> list = new JList<>(listModel);
+    private final DefaultListModel<AnnouncementItem> listModel = new DefaultListModel<>();
+    private final JList<AnnouncementItem> list = new JList<>(listModel);
     private final JEditorPane body = new JEditorPane();
     private final JLabel connectionHint = new JLabel(DEMO_CONNECTION_HINT);
 
@@ -152,7 +152,7 @@ public final class AnnouncementsView extends JPanel {
             return;
         }
         listModel.clear();
-        for (final AnnouncementSummary summary : viewModel.getAnnouncements()) {
+        for (final AnnouncementItem summary : viewModel.getAnnouncements()) {
             listModel.addElement(summary);
         }
         if (!listModel.isEmpty()) {
@@ -164,7 +164,7 @@ public final class AnnouncementsView extends JPanel {
     }
 
     private void showSelectedBody() {
-        final AnnouncementSummary selected = list.getSelectedValue();
+        final AnnouncementItem selected = list.getSelectedValue();
         if (selected != null) {
             body.setText("<html><body><h2>" + escapeHtml(selected.getCourse()) + " — "
                     + escapeHtml(selected.getTitle()) + "</h2><p><small>"
@@ -269,7 +269,7 @@ public final class AnnouncementsView extends JPanel {
                 final JList<?> list, final Object value, final int index,
                 final boolean isSelected, final boolean cellHasFocus) {
             super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-            final AnnouncementSummary summary = (AnnouncementSummary) value;
+            final AnnouncementItem summary = (AnnouncementItem) value;
             final String tag = summary.isUnread() ? "[NEW] " : "";
             setText(tag + summary.getCourse() + " — " + summary.getTitle()
                     + "  (" + POSTED.format(summary.getPostedAt()) + ")");

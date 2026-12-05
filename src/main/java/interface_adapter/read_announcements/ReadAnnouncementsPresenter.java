@@ -1,8 +1,11 @@
 package interface_adapter.read_announcements;
 
+import use_case.read_announcements.AnnouncementSummary;
 import use_case.read_announcements.ReadAnnouncementsOutputBoundary;
 import use_case.read_announcements.ReadAnnouncementsOutputData;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Executor;
 
 /** Passes use case results to the view model. */
@@ -24,7 +27,12 @@ public final class ReadAnnouncementsPresenter implements ReadAnnouncementsOutput
 
     @Override
     public void prepareSuccessView(final ReadAnnouncementsOutputData outputData) {
-        uiExecutor.execute(() -> viewModel.setAnnouncements(outputData.getAnnouncements()));
+        final List<AnnouncementItem> items = new ArrayList<>();
+        for (final AnnouncementSummary summary : outputData.getAnnouncements()) {
+            items.add(new AnnouncementItem(summary.getCourse(), summary.getTitle(),
+                    summary.getMessage(), summary.getPostedAt(), summary.isUnread()));
+        }
+        uiExecutor.execute(() -> viewModel.setAnnouncements(items));
     }
 
     @Override

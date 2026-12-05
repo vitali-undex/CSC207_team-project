@@ -1,8 +1,8 @@
 package view;
 
+import interface_adapter.read_announcements.AnnouncementItem;
 import interface_adapter.read_announcements.AnnouncementsViewModel;
 import org.junit.jupiter.api.Test;
-import use_case.read_announcements.AnnouncementSummary;
 
 import javax.swing.SwingUtilities;
 import java.time.Instant;
@@ -18,7 +18,7 @@ class AnnouncementsViewTest {
         SwingUtilities.invokeAndWait(() -> {
             final AnnouncementsViewModel viewModel = new AnnouncementsViewModel();
             final AnnouncementsView view = new AnnouncementsView(null, viewModel);
-            viewModel.setAnnouncements(List.of(new AnnouncementSummary("CSC207", "<Exam>",
+            viewModel.setAnnouncements(List.of(new AnnouncementItem("CSC207", "<Exam>",
                     "<p>Read <strong>this</strong></p><script>window.alert('unsafe')</script>"
                             + "<img src=\"https://example.invalid/pixel.png\">",
                     Instant.parse("2026-12-01T12:00:00Z"), false)));
