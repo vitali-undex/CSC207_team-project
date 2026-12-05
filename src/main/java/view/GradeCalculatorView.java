@@ -71,6 +71,7 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
     private final GradeCalculatorViewModel viewModel;
     private final GradeCalculatorController controller;
     private final boolean backgroundDataAccess;
+    private boolean selectFirstCourseWhenShown;
     private final JComboBox<Choice> courseBox = new JComboBox<>();
     private final JComboBox<Choice> averagingBox = new JComboBox<>();
     private final DefaultTableModel tableModel = new DefaultTableModel(COLUMN_NAMES, 0) {
@@ -133,12 +134,11 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
      */
     public void open() {
         if (backgroundDataAccess) {
-            runDataAccess(controller::loadCourses, () -> {
-                final List<Choice> courses = viewModel.getState().getCourses();
-                if (!courses.isEmpty()) {
-                    selectCourse(courses.get(0).getId());
-                }
-            });
+            // The course list reaches this screen through the presenter, which may
+            // arrive after the worker finishes, so the first course is picked when
+            // the list is shown (see showCourses), not when the worker is done.
+            selectFirstCourseWhenShown = true;
+            runDataAccess(controller::loadCourses, null);
         }
         else {
             controller.loadCourses();
@@ -350,6 +350,10 @@ public class GradeCalculatorView extends JPanel implements PropertyChangeListene
         courseBox.setModel(new DefaultComboBoxModel<>(state.getCourses().toArray(new Choice[0])));
         updating = false;
         showMessages(state);
+        if (selectFirstCourseWhenShown && !state.getCourses().isEmpty()) {
+            selectFirstCourseWhenShown = false;
+            selectCourse(state.getCourses().get(0).getId());
+        }
     }
 
     private void showBreakdown(GradeCalculatorState state) {
