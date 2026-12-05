@@ -13,6 +13,7 @@ import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Executor;
 
 /**
  * Turns the calculate grade use case's results into text for the grade
@@ -28,6 +29,7 @@ public class GradeCalculatorPresenter implements CalculateGradeOutputBoundary {
     public static final String NO_AVERAGE = "—";
 
     private final GradeCalculatorViewModel viewModel;
+    private final Executor uiExecutor;
     private final DecimalFormat numberFormat =
             new DecimalFormat("0.##", DecimalFormatSymbols.getInstance(Locale.ROOT));
 
@@ -37,62 +39,78 @@ public class GradeCalculatorPresenter implements CalculateGradeOutputBoundary {
      * @param viewModel the view model to update
      */
     public GradeCalculatorPresenter(GradeCalculatorViewModel viewModel) {
+        this(viewModel, Runnable::run);
+    }
+
+    /** Creates a presenter that applies view-model changes through the supplied executor. */
+    public GradeCalculatorPresenter(GradeCalculatorViewModel viewModel, Executor uiExecutor) {
         this.viewModel = viewModel;
+        this.uiExecutor = uiExecutor;
         numberFormat.setRoundingMode(RoundingMode.HALF_UP);
     }
 
     @Override
     public void prepareCourseListView(List<CourseOption> courses) {
-        final List<Choice> choices = new ArrayList<>();
-        for (CourseOption course : courses) {
-            choices.add(new Choice(course.getId(), course.getName()));
-        }
-        final GradeCalculatorState state = viewModel.getState();
-        state.setCourses(choices);
-        state.setErrorMessage("");
-        viewModel.setState(state);
-        viewModel.firePropertyChanged(GradeCalculatorViewModel.COURSES_PROPERTY);
+        final List<CourseOption> courseCopy = List.copyOf(courses);
+        uiExecutor.execute(() -> {
+            final List<Choice> choices = new ArrayList<>();
+            for (CourseOption course : courseCopy) {
+                choices.add(new Choice(course.getId(), course.getName()));
+            }
+            final GradeCalculatorState state = viewModel.getState();
+            state.setCourses(choices);
+            state.setErrorMessage("");
+            viewModel.setState(state);
+            viewModel.firePropertyChanged(GradeCalculatorViewModel.COURSES_PROPERTY);
+        });
     }
 
     @Override
     public void prepareCourseView(CalculateGradeOutputData outputData) {
-        if (outputData.isSchemeSaved()) {
-            showBreakdown(outputData, basisText(outputData) + " Using the weights you saved.");
-        }
-        else {
-            showBreakdown(outputData, ENTER_WEIGHTS_MESSAGE);
-        }
+        uiExecutor.execute(() -> {
+            if (outputData.isSchemeSaved()) {
+                showBreakdown(outputData, basisText(outputData) + " Using the weights you saved.");
+            }
+            else {
+                showBreakdown(outputData, ENTER_WEIGHTS_MESSAGE);
+            }
+        });
     }
 
     @Override
     public void prepareSuccessView(CalculateGradeOutputData outputData) {
-        showBreakdown(outputData, basisText(outputData) + " Weights saved.");
+        uiExecutor.execute(() -> showBreakdown(outputData,
+                basisText(outputData) + " Weights saved."));
     }
 
     @Override
     public void prepareFailView(String errorMessage) {
-        final GradeCalculatorState state = viewModel.getState();
-        state.setGradeText("");
-        state.setGradedText("");
-        state.setDetailText("");
-        state.setErrorMessage(errorMessage);
-        viewModel.setState(state);
-        viewModel.firePropertyChanged(GradeCalculatorViewModel.ERROR_PROPERTY);
+        uiExecutor.execute(() -> {
+            final GradeCalculatorState state = viewModel.getState();
+            state.setGradeText("");
+            state.setGradedText("");
+            state.setDetailText("");
+            state.setErrorMessage(errorMessage);
+            viewModel.setState(state);
+            viewModel.firePropertyChanged(GradeCalculatorViewModel.ERROR_PROPERTY);
+        });
     }
 
     @Override
     public void prepareLoadFailView(String errorMessage) {
-        final GradeCalculatorState state = viewModel.getState();
-        state.setCourseId("");
-        state.setCourseName("");
-        state.setRows(List.of());
-        state.setGradeText("");
-        state.setGradedText("");
-        state.setGroupsText("");
-        state.setDetailText("");
-        state.setErrorMessage(errorMessage);
-        viewModel.setState(state);
-        viewModel.firePropertyChanged(GradeCalculatorViewModel.STATE_PROPERTY);
+        uiExecutor.execute(() -> {
+            final GradeCalculatorState state = viewModel.getState();
+            state.setCourseId("");
+            state.setCourseName("");
+            state.setRows(List.of());
+            state.setGradeText("");
+            state.setGradedText("");
+            state.setGroupsText("");
+            state.setDetailText("");
+            state.setErrorMessage(errorMessage);
+            viewModel.setState(state);
+            viewModel.firePropertyChanged(GradeCalculatorViewModel.STATE_PROPERTY);
+        });
     }
 
     private void showBreakdown(CalculateGradeOutputData outputData, String detailText) {

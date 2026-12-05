@@ -61,7 +61,9 @@ public class AppShell extends JPanel {
     private final PageTransition transition = new PageTransition();
     private final JLayer<JComponent> pageLayer = new JLayer<>(pageArea, transition);
     private final NavPanel nav = new NavPanel();
+    private final JPanel contentArea = new JPanel(new BorderLayout());
     private final Map<String, NavItem> navItems = new LinkedHashMap<>();
+    private final Map<String, JPanel> pageBodies = new LinkedHashMap<>();
     private String currentPage;
 
     /**
@@ -73,8 +75,17 @@ public class AppShell extends JPanel {
     public AppShell(String appName, String footer) {
         super(new BorderLayout());
         pageArea.setBackground(PAGE);
+        contentArea.setBackground(PAGE);
+        contentArea.add(pageLayer, BorderLayout.CENTER);
         add(sidebar(appName, footer), BorderLayout.WEST);
-        add(pageLayer, BorderLayout.CENTER);
+        add(contentArea, BorderLayout.CENTER);
+    }
+
+    /** Adds the account action above every page, independent of navigation. */
+    public void setConnectionControl(JComponent control) {
+        contentArea.add(control, BorderLayout.NORTH);
+        contentArea.revalidate();
+        contentArea.repaint();
     }
 
     /**
@@ -101,14 +112,17 @@ public class AppShell extends JPanel {
         page.setBorder(BorderFactory.createEmptyBorder(PAGE_PADDING, PAGE_PADDING + GAP,
                 PAGE_PADDING, PAGE_PADDING + GAP));
         page.add(header, BorderLayout.NORTH);
+        final JPanel bodyArea;
         if (inCard) {
-            final Card card = new Card(new BorderLayout());
-            card.add(body, BorderLayout.CENTER);
-            page.add(card, BorderLayout.CENTER);
+            bodyArea = new Card(new BorderLayout());
         }
         else {
-            page.add(body, BorderLayout.CENTER);
+            bodyArea = new JPanel(new BorderLayout());
+            bodyArea.setOpaque(false);
         }
+        bodyArea.add(body, BorderLayout.CENTER);
+        page.add(bodyArea, BorderLayout.CENTER);
+        pageBodies.put(name, bodyArea);
         pageArea.add(page, name);
 
         final NavItem item = new NavItem(name);
@@ -143,6 +157,18 @@ public class AppShell extends JPanel {
             transition.play(pageArea);
         }
         repaint();
+    }
+
+    /** Replaces a page's body while retaining its title and navigation entry. */
+    public void replacePage(String name, JComponent body) {
+        final JPanel bodyArea = pageBodies.get(name);
+        if (bodyArea == null) {
+            throw new IllegalArgumentException("No page named " + name + '.');
+        }
+        bodyArea.removeAll();
+        bodyArea.add(body, BorderLayout.CENTER);
+        bodyArea.revalidate();
+        bodyArea.repaint();
     }
 
     /**

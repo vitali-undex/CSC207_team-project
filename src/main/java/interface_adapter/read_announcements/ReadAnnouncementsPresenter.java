@@ -3,22 +3,32 @@ package interface_adapter.read_announcements;
 import use_case.read_announcements.ReadAnnouncementsOutputBoundary;
 import use_case.read_announcements.ReadAnnouncementsOutputData;
 
+import java.util.concurrent.Executor;
+
 /** Passes use case results to the view model. */
 public final class ReadAnnouncementsPresenter implements ReadAnnouncementsOutputBoundary {
     private final AnnouncementsViewModel viewModel;
+    private final Executor uiExecutor;
 
     /** Creates a presenter that updates the given view model. */
     public ReadAnnouncementsPresenter(final AnnouncementsViewModel viewModel) {
+        this(viewModel, Runnable::run);
+    }
+
+    /** Creates a presenter that applies updates through the supplied executor. */
+    public ReadAnnouncementsPresenter(final AnnouncementsViewModel viewModel,
+                                      final Executor uiExecutor) {
         this.viewModel = viewModel;
+        this.uiExecutor = uiExecutor;
     }
 
     @Override
     public void prepareSuccessView(final ReadAnnouncementsOutputData outputData) {
-        viewModel.setAnnouncements(outputData.getAnnouncements());
+        uiExecutor.execute(() -> viewModel.setAnnouncements(outputData.getAnnouncements()));
     }
 
     @Override
     public void prepareFailView(final String message) {
-        viewModel.setError(message);
+        uiExecutor.execute(() -> viewModel.setError(message));
     }
 }
