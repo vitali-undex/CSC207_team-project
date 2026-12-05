@@ -9,10 +9,13 @@ import use_case.calculate_grade.GradeSourceDataAccessInterface;
 import use_case.calculate_grade.GradingSchemeDataAccessInterface;
 import view.GradeCalculatorView;
 
+import javax.swing.SwingUtilities;
+import java.util.concurrent.Executor;
+
 /**
  * Wires the grade calculator's layers together. This is the only place that
  * knows which data access classes are used, so the demo data can be swapped
- * for a Quercus source here without changing anything else.
+ * for a Canvas source here without changing anything else.
  */
 public final class GradeCalculatorAppBuilder {
 
@@ -25,11 +28,25 @@ public final class GradeCalculatorAppBuilder {
      */
     public GradeCalculatorView build(GradeSourceDataAccessInterface gradeSource,
                                      GradingSchemeDataAccessInterface schemeStore) {
+        return build(gradeSource, schemeStore, Runnable::run, false);
+    }
+
+    /** Creates the grade screen with its presenter and loading policy. */
+    private GradeCalculatorView build(GradeSourceDataAccessInterface gradeSource,
+                                      GradingSchemeDataAccessInterface schemeStore,
+                                      Executor uiExecutor, boolean backgroundDataAccess) {
         final GradeCalculatorViewModel viewModel = new GradeCalculatorViewModel();
-        final GradeCalculatorPresenter presenter = new GradeCalculatorPresenter(viewModel);
+        final GradeCalculatorPresenter presenter =
+                new GradeCalculatorPresenter(viewModel, uiExecutor);
         final CalculateGradeInputBoundary interactor =
                 new CalculateGradeInteractor(gradeSource, schemeStore, presenter);
         final GradeCalculatorController controller = new GradeCalculatorController(interactor);
-        return new GradeCalculatorView(viewModel, controller);
+        return new GradeCalculatorView(viewModel, controller, backgroundDataAccess);
+    }
+
+    /** Builds a screen that runs data-access calls in background workers. */
+    public GradeCalculatorView buildAsync(GradeSourceDataAccessInterface gradeSource,
+                                          GradingSchemeDataAccessInterface schemeStore) {
+        return build(gradeSource, schemeStore, SwingUtilities::invokeLater, true);
     }
 }

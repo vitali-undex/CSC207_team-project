@@ -4,7 +4,9 @@ import app.GradeCalculatorAppBuilder;
 import data_access.DemoGradeDataAccessObject;
 import data_access.JsonGradingSchemeDataAccessObject;
 import interface_adapter.calculate_grade.Choice;
+import interface_adapter.calculate_grade.GradeCalculatorController;
 import interface_adapter.calculate_grade.GradeCalculatorPresenter;
+import interface_adapter.calculate_grade.GradeCalculatorViewModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import use_case.calculate_grade.CalculateGradeInteractor;
@@ -18,6 +20,7 @@ import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -91,6 +94,10 @@ class GradeCalculatorViewTest {
             assertFalse(table.isCellEditable(0, GRADED_COLUMN));
             assertTrue(view.getCalculateButton().isEnabled());
             assertEquals(GradeCalculatorPresenter.ENTER_WEIGHTS_MESSAGE, view.getDetailLabel().getText());
+            assertEquals("Demo data — Connect Quercus to see your grades",
+                    view.getConnectionHintLabel().getText());
+            view.setConnected(true);
+            assertEquals("Connected to Quercus", view.getConnectionHintLabel().getText());
         });
     }
 
@@ -241,5 +248,44 @@ class GradeCalculatorViewTest {
             assertEquals(0, view.getTable().getRowCount());
             assertFalse(view.getCalculateButton().isEnabled());
         });
+    }
+
+    @Test
+    void backgroundOpenShowsTheFirstCourseWhenTheCourseListArrivesLate() throws Throwable {
+        // The presenter's updates are held back and delivered only after the
+        // background worker has finished, the order the full app can hit.
+        final List<Runnable> held = new CopyOnWriteArrayList<>();
+        final GradeCalculatorViewModel viewModel = new GradeCalculatorViewModel();
+        final GradeCalculatorController controller = new GradeCalculatorController(
+                new CalculateGradeInteractor(new DemoGradeDataAccessObject(),
+                        new JsonGradingSchemeDataAccessObject(folder.resolve("grading-schemes.json")),
+                        new GradeCalculatorPresenter(viewModel, held::add)));
+        final GradeCalculatorView[] view = new GradeCalculatorView[1];
+        onSwingThread(() -> {
+            view[0] = new GradeCalculatorView(viewModel, controller, true);
+            view[0].open();
+        });
+
+        final long deadline = System.currentTimeMillis() + 5000;
+        final boolean[] workerDone = new boolean[1];
+        while (!workerDone[0] && System.currentTimeMillis() < deadline) {
+            onSwingThread(() -> workerDone[0] = view[0].getCourseBox().isEnabled() && !held.isEmpty());
+            Thread.sleep(10);
+        }
+        assertTrue(workerDone[0], "the course list should have loaded");
+
+        final int[] rows = new int[1];
+        while (rows[0] == 0 && System.currentTimeMillis() < deadline) {
+            onSwingThread(() -> {
+                final List<Runnable> batch = List.copyOf(held);
+                held.removeAll(batch);
+                batch.forEach(Runnable::run);
+                rows[0] = view[0].getTable().getRowCount();
+            });
+            Thread.sleep(10);
+        }
+        assertEquals(4, rows[0]);
+        assertEquals("DEMO101 · Introduction to Demo Studies",
+                view[0].getCourseBox().getSelectedItem().toString());
     }
 }

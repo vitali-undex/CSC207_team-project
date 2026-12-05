@@ -72,6 +72,14 @@ class ViewDeadlinesCalendarInteractorTest {
         assertEquals(2, presenter.output.getDeadlines().get(MONTH.atEndOfMonth()).size());
     }
 
+    @Test
+    void explainsWhenTheSavedCopyCannotBeRead() {
+        cache.failRead = true;
+        execute(ViewDeadlinesCalendarInteractorTest::offline, MONTH);
+        assertNull(presenter.output);
+        assertEquals("Could not load Quercus deadlines or read the saved copy.", presenter.failure);
+    }
+
     private void execute(CalendarAssignmentDataAccessInterface online, YearMonth month) {
         new ViewDeadlinesCalendarInteractor(online, cache, presenter)
                 .execute(new ViewDeadlinesCalendarInputData(month, ZONE));
@@ -97,9 +105,13 @@ class ViewDeadlinesCalendarInteractorTest {
         private CalendarSnapshot snapshot;
         private int writes;
         private boolean failWrite;
+        private boolean failRead;
 
         @Override
-        public Optional<CalendarSnapshot> readSnapshot() {
+        public Optional<CalendarSnapshot> readSnapshot() throws IOException {
+            if (failRead) {
+                throw new IOException("Saved copy unreadable");
+            }
             return Optional.ofNullable(snapshot);
         }
 

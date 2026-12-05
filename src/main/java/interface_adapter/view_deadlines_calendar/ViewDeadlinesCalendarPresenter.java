@@ -1,10 +1,15 @@
 package interface_adapter.view_deadlines_calendar;
 
+import use_case.view_deadlines_calendar.DeadlineSummary;
 import use_case.view_deadlines_calendar.ViewDeadlinesCalendarOutputBoundary;
 import use_case.view_deadlines_calendar.ViewDeadlinesCalendarOutputData;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 
@@ -39,8 +44,23 @@ public final class ViewDeadlinesCalendarPresenter implements ViewDeadlinesCalend
         }
         final String message = outputData.getDeadlines().isEmpty()
                 ? "No deadlines this month · " + sourceMessage : sourceMessage;
-        uiExecutor.execute(() -> viewModel.showMonth(outputData.getMonth(),
-                outputData.getDeadlines(), message));
+        final Map<LocalDate, List<CalendarDeadline>> deadlines = toCalendarDeadlines(outputData);
+        uiExecutor.execute(() -> viewModel.showMonth(outputData.getMonth(), deadlines, message));
+    }
+
+    private static Map<LocalDate, List<CalendarDeadline>> toCalendarDeadlines(
+            ViewDeadlinesCalendarOutputData outputData) {
+        final Map<LocalDate, List<CalendarDeadline>> deadlines = new HashMap<>();
+        for (Map.Entry<LocalDate, List<DeadlineSummary>> day
+                : outputData.getDeadlines().entrySet()) {
+            final List<CalendarDeadline> items = new ArrayList<>();
+            for (DeadlineSummary deadline : day.getValue()) {
+                items.add(new CalendarDeadline(deadline.getCourse(), deadline.getTitle(),
+                        deadline.getDueAt(), deadline.getPointsPossible()));
+            }
+            deadlines.put(day.getKey(), List.copyOf(items));
+        }
+        return Map.copyOf(deadlines);
     }
 
     @Override

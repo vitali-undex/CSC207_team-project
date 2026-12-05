@@ -1,5 +1,7 @@
 # Two checks on every pull request into dev or main, and every push to dev:
-# - "Build and test": compiles the project and runs the unit tests on Java 11.
+# - "Build and test": compiles the project and runs the unit tests on Java 11, including the
+#   Dependency Rule test, and fails if any line of the entities or use cases is untested
+#   (JaCoCo). The coverage per layer shows in the run's summary.
 # - "Checkstyle": runs the team's Checkstyle rules. It fails (red) when there are violations,
 #   so a pull request with style problems doesn't look like it passed. Each violation shows up
 #   as an annotation on the code and in the run's summary.
@@ -38,6 +40,10 @@ jobs:
       # Checkstyle runs in its own job below.
       - name: Build and run the tests
         run: mvn -B verify -Djava.awt.headless=true -Dcheckstyle.skip=true
+
+      - name: Report coverage
+        if: always()
+        run: python3 .github/scripts/coverage_report.py target/site/jacoco/jacoco.csv
 
   checkstyle:
     name: Checkstyle
