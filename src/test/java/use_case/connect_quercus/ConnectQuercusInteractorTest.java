@@ -38,6 +38,20 @@ class ConnectQuercusInteractorTest {
         assertEquals("Canvas returned HTTP 401.", presenter.failure);
     }
 
+    @Test
+    void asksForATokenAndExplainsAFailureWithNoMessage() {
+        final TestPresenter presenter = new TestPresenter();
+        final ConnectQuercusInteractor interactor = new ConnectQuercusInteractor(
+                (origin, token) -> {
+                    throw new IOException();
+                }, presenter);
+
+        interactor.execute(new ConnectQuercusInputData("https://canvas.example", " "));
+        assertEquals("Enter your Quercus access token.", presenter.failure);
+        interactor.execute(new ConnectQuercusInputData("https://canvas.example", "secret"));
+        assertEquals("Could not connect to Quercus.", presenter.failure);
+    }
+
     private static final class TestPresenter implements ConnectQuercusOutputBoundary {
         private ConnectQuercusOutputData success;
         private String failure = "";

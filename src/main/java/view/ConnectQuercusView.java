@@ -59,8 +59,7 @@ public final class ConnectQuercusView extends JPanel {
     }
 
     private void showConnectDialog() {
-        final JTextField origin = new JTextField(System.getenv().getOrDefault(
-                "CANVAS_BASE_URL", "https://q.utoronto.ca"), 30);
+        final JTextField origin = new JTextField(defaultAddress(), 30);
         final JPasswordField token = new JPasswordField(30);
         token.getAccessibleContext().setAccessibleName("Quercus access token");
         final int answer = JOptionPane.showConfirmDialog(this,
@@ -143,4 +142,19 @@ public final class ConnectQuercusView extends JPanel {
         return names.toString();
     }
 
+
+    /**
+     * Returns the server address the dialog starts with: the demo's stand-in
+     * Quercus when one is running (the quercus.address setting), otherwise
+     * CANVAS_BASE_URL, otherwise U of T's Quercus.
+     *
+     * @return the address to pre-fill
+     */
+    static String defaultAddress() {
+        final String demo = System.getProperty("quercus.address");
+        if (demo != null && !demo.isBlank()) {
+            return demo;
+        }
+        return System.getenv().getOrDefault("CANVAS_BASE_URL", "https://q.utoronto.ca");
+    }
 }

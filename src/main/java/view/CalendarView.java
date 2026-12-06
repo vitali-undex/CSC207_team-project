@@ -2,9 +2,9 @@ package view;
 
 import interface_adapter.tasks.CalendarTask;
 import interface_adapter.tasks.TaskCalendarViewModel;
+import interface_adapter.view_deadlines_calendar.CalendarDeadline;
 import interface_adapter.view_deadlines_calendar.CalendarViewModel;
 import interface_adapter.view_deadlines_calendar.ViewDeadlinesCalendarController;
-import use_case.view_deadlines_calendar.DeadlineSummary;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -311,7 +311,7 @@ public final class CalendarView extends JPanel {
 
     private String dayPreview(LocalDate date) {
         final List<String> previews = new ArrayList<>();
-        for (DeadlineSummary deadline : model.getDeadlines(date)) {
+        for (CalendarDeadline deadline : model.getDeadlines(date)) {
             previews.add(escape(shorten(deadline.getCourse() + " · " + deadline.getTitle())));
         }
         for (CalendarTask task : tasks.getState().getTasksOn(date)) {
@@ -352,7 +352,7 @@ public final class CalendarView extends JPanel {
         dayTitle.setText(DAY_TITLE.format(selected));
         final List<String> lines = new ArrayList<>();
         if (connected) {
-            for (DeadlineSummary deadline : model.getDeadlines(selected)) {
+            for (CalendarDeadline deadline : model.getDeadlines(selected)) {
                 lines.add(detail(deadline));
             }
         }
@@ -392,7 +392,7 @@ public final class CalendarView extends JPanel {
         return "<font color='" + color + "'>" + html + "</font>";
     }
 
-    private static String detail(DeadlineSummary deadline) {
+    private static String detail(CalendarDeadline deadline) {
         final String points = deadline.getPointsPossible() == null ? "Points unavailable"
                 : deadline.getPointsPossible().stripTrailingZeros().toPlainString() + " pts";
         return "<html><b>" + escape(deadline.getTitle()) + "</b><br>"

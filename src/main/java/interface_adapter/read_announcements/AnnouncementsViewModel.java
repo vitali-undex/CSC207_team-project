@@ -1,7 +1,5 @@
 package interface_adapter.read_announcements;
 
-import use_case.read_announcements.AnnouncementSummary;
-
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.util.ArrayList;
@@ -13,11 +11,11 @@ public final class AnnouncementsViewModel {
     public static final String STATE = "state";
 
     private final PropertyChangeSupport support = new PropertyChangeSupport(this);
-    private List<AnnouncementSummary> announcements = new ArrayList<>();
+    private List<AnnouncementItem> announcements = new ArrayList<>();
     private String error = "";
 
     /** Replaces the announcements and clears any error, then notifies listeners. */
-    public void setAnnouncements(final List<AnnouncementSummary> newAnnouncements) {
+    public void setAnnouncements(final List<AnnouncementItem> newAnnouncements) {
         this.announcements = newAnnouncements;
         this.error = "";
         support.firePropertyChange(STATE, null, this);
@@ -29,7 +27,7 @@ public final class AnnouncementsViewModel {
         support.firePropertyChange(STATE, null, this);
     }
 
-    public List<AnnouncementSummary> getAnnouncements() {
+    public List<AnnouncementItem> getAnnouncements() {
         return announcements;
     }
 

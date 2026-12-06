@@ -50,8 +50,8 @@
                 <version>3.2.5</version>
             </plugin>
             <!-- Checkstyle with the team's rules (config/checkstyle). "mvn verify" and
-                 "mvn checkstyle:check" list every violation. Report-only for now: violations
-                 don't fail the build until failOnViolation is set to true. -->
+                 "mvn checkstyle:check" list every violation and fail the build if there is
+                 any, so style problems can't reach dev or main. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
@@ -72,7 +72,7 @@
                     <logViolationsToConsole>true</logViolationsToConsole>
                     <!-- The rules report at severity "warning", so count warnings as violations. -->
                     <violationSeverity>warning</violationSeverity>
-                    <failOnViolation>false</failOnViolation>
+                    <failOnViolation>true</failOnViolation>
                 </configuration>
                 <executions>
                     <execution>
@@ -81,6 +81,66 @@
                         <goals>
                             <goal>check</goal>
                         </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Test coverage with JaCoCo. "mvn verify" writes the report to
+                 target/site/jacoco/index.html and fails if any line of the entities or use
+                 cases is not run by a test (milestone 4: 100% line coverage there). -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.12</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                        <configuration>
+                            <!-- Only measure our own packages, not JDK classes such as the
+                                 HTTP client and the stand-in server the tests use. -->
+                            <includes>
+                                <include>app.*</include>
+                                <include>data_access.*</include>
+                                <include>entity.*</include>
+                                <include>interface_adapter.*</include>
+                                <include>use_case.*</include>
+                                <include>view.*</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>PACKAGE</element>
+                                    <includes>
+                                        <include>entity</include>
+                                        <include>use_case.*</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>1.00</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

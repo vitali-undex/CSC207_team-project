@@ -11,12 +11,18 @@ brings deadlines, grades and announcements from all of their courses into one pl
 
 ### Specification
 
-A student connects the app to their Quercus account with a personal access token. The app reads the student's
-courses, the assignments in each course with their due dates and scores, and each course's announcements. It
-shows every deadline on a calendar, lists announcements from all courses together, and works out each course's
-current weighted grade from the grading scheme the student copies in from the syllabus. Students can also keep
-their own tasks, such as "study for the midterm", next to the Quercus deadlines. Calendar snapshots and grading
-schemes are stored locally; the connected account and access token remain in memory only.
+Students follow deadlines, marks and announcements across several courses, each on its own Quercus page. Quercus
+Course Tracker puts them in one window. Once a student connects their Quercus account, the app:
+
+- shows every assignment deadline from all their courses on a monthly calendar, so they can plan their week;
+- works out their current grade in each course from the grading scheme in the syllabus, including rules such as
+  "the lowest quiz is dropped" or "the best 8 of 10 labs count", and remembers each scheme for next time;
+- lists announcements from all their courses together, newest first, with new ones marked;
+- keeps their own to-do items, such as "study for the midterm", and shows the ones with a due date on the calendar
+  next to the course deadlines.
+
+The app only reads from Quercus and never changes anything there. It never asks for the student's password, and it
+forgets their Quercus connection when it closes.
 
 ## User stories
 
@@ -207,42 +213,139 @@ is never committed (see [Running the app](#running-the-app)).
 
 ## Data persistence
 
-The app saves local feature data as JSON files in the user's home directory (`~/.quercus-tracker/`), never in
-the repo. The connected identity, active course list, and bearer token are runtime-only; no connected account is
-persisted, and the token is never serialized:
+The app saves its own data as JSON files in the student's home folder (`~/.quercus-tracker/`), never in the repo.
 
-- cached calendar snapshots (use case 2)
-- grading schemes (use case 3, `grading-schemes.json`, one entry per course)
-- tasks (use case 5; currently held in memory)
+| What is saved | Saved when | Loaded when | File |
+| --- | --- | --- | --- |
+| Grading schemes (use case 3) | The student presses **Calculate grade** and the weights are valid | The student picks that course again, including after restarting the app | `grading-schemes.json` (one entry per course) |
+| The last calendar load (use case 2) | Every successful load from Quercus | Quercus can't be reached, so the calendar shows the saved deadlines marked as possibly out of date | `deadlines-<student id>.json` |
 
-Announcements are not persisted by the current connection flow.
+- **Never saved:** the access token, the connected account and its course list. They live only in memory and are
+  gone when the app closes.
+- **Tasks (use case 5)** are kept in memory while the app runs (`InMemoryTaskDataAccessObject`). Because the task
+  interactors only see their data access interfaces, a file-backed class can replace it in `AppBuilder` without
+  changing any use case.
+- **How to show it in the demo:** see [Presentation demo](#presentation-demo), step 3.
 
 ## Architecture
 
-The code follows Clean Architecture, as in the `ca-login` lab code:
+The code follows Clean Architecture, as in the `ca-login` lab code. Each arrow below means "depends on" (imports),
+and every arrow points inward, toward the entities:
+
+```mermaid
+flowchart LR
+    subgraph outer["Frameworks and drivers"]
+        view["<b>view</b><br>Swing pages: CalendarView,<br>GradeCalculatorView, TasksView, ..."]
+        dao["<b>data_access</b><br>Canvas API adapters,<br>JSON files, demo data"]
+    end
+    subgraph adapters["Interface adapters"]
+        ctrl["Controllers"]
+        pres["Presenters"]
+        vm["View models"]
+    end
+    subgraph usecases["Use cases"]
+        bound["Input and output boundaries,<br>data access interfaces"]
+        inter["Interactors"]
+    end
+    subgraph core["Entities"]
+        ent["Course, Assignment, Gradebook,<br>GradingScheme, Announcement, Task, ..."]
+    end
+    view --> ctrl
+    view --> vm
+    ctrl --> bound
+    pres --> bound
+    pres --> vm
+    inter --> bound
+    inter --> ent
+    dao --> bound
+    dao --> ent
+```
+
+`app.AppBuilder` (not drawn) is the only class that knows every layer: it creates each object and passes its
+dependencies in through constructors.
+
+**One use case end to end** (use case 3, Calculate weighted grade). The interactor talks only to interfaces it
+owns; the presenter and the data access classes implement them:
+
+```mermaid
+sequenceDiagram
+    actor Student
+    participant V as GradeCalculatorView
+    participant C as GradeCalculatorController
+    participant I as CalculateGradeInteractor
+    participant G as GradeSourceDataAccessInterface<br>(Canvas adapter)
+    participant S as GradingSchemeDataAccessInterface<br>(JSON file)
+    participant P as GradeCalculatorPresenter
+    participant VM as GradeCalculatorViewModel
+    Student->>V: enters weights, presses Calculate grade
+    V->>C: calculate(courseId, entries)
+    C->>I: execute(CalculateGradeInputData)
+    I->>G: getGradebook(courseId)
+    I->>S: saveScheme(scheme)
+    I->>P: prepareSuccessView(CalculateGradeOutputData)
+    P->>VM: new state, fires a property change
+    VM-->>V: redraws the grade and breakdown
+```
 
 - Packages: `entity`, `use_case.<use case>`, `interface_adapter.<use case>`, `view`, `data_access`, `app`.
-- Each use case defines its own small data access interface. `CanvasHttpTransport` centralizes authenticated HTTP,
-  timeouts, response handling, and safe pagination; separate account, calendar, grade, and announcement adapters
-  map Canvas responses into their feature ports. This keeps interactors dependent on interfaces rather than Canvas
-  or files (DIP).
-- `app.AppBuilder` creates every object and passes the dependencies in through constructors.
+- **The Dependency Rule is checked by a test.** [`DependencyRuleTest`](src/test/java/architecture/DependencyRuleTest.java)
+  reads every source file's imports and fails the build if, for example, a view imports a use case class, an
+  interactor imports a data access class, or an entity imports Swing, HTTP or JSON code.
+- Views never see use case data: presenters copy output data into view-model types such as `CalendarDeadline`,
+  `AnnouncementItem` and `TaskRow`.
+- Each use case defines its own small data access interface. `CanvasHttpTransport` handles authenticated HTTP,
+  timeouts, response checks and pagination in one place; separate account, calendar, grade and announcement
+  adapters map Canvas responses into their use case's interface.
 - The main window is `view.AppShell`: a sidebar with one page per use case, each page built by its own
   `AppBuilder.add...View` method. `app.AppTheme` sets the look (FlatLaf with the Inter font), so restyling the app
   changes no view, presenter or use case.
-- Design patterns beyond the starter code: use case 3 averages each group with a **Strategy** (by points or
-  equally) and wraps it in **Decorators** for syllabus rules (drop lowest, count best, cap at 100%), so a new rule
-  is one new class and nothing else changes.
 - Use case 5 reaches the calendar without either use case depending on the other. The four task presenters
   update two view models: the Tasks page's and `TaskCalendarViewModel`, which the calendar listens to (the
   lab code's `LoginPresenter` updates more than one view model the same way). The course menu reads courses
   through `TaskCourseDataAccessInterface`, which `CanvasApiDataAccessObject` implements next to the calendar's
   interface, so the view tasks interactor never knows about Quercus or HTTP.
-- Animations live only in the view layer. Every `view.Animator` advances on one shared Swing `Timer`
-  (`FrameClock`), so all animations move on the same tick, and its speed curve is an `Easing` **Strategy**, so a
-  new curve is one constant. Changing page fades the new page in
-  through a `JLayer` over the page area, so no page knows it is animated; the sidebar highlight slides to the
-  new item, a new task's row glows, a notice says where the task is on the calendar, and errors shake.
+- Animations live only in the view layer. Changing page fades the new page in through a `JLayer` over the page
+  area, so no page knows it is animated; the sidebar highlight slides to the new item, a new task's row glows, a
+  notice says where the task is on the calendar, and errors shake.
+
+## Design: SOLID principles and design patterns
+
+**SOLID, with examples from our code**
+
+- **Single Responsibility.** Each class has one reason to change. In use case 3, `GradingScheme` knows how weights
+  combine into a grade, each `AveragingStrategy` knows how one group's marks are averaged, and
+  `JsonGradingSchemeDataAccessObject` knows how schemes are stored. A new file format, a new averaging rule or a
+  new weighting rule each touches one class. Likewise `CanvasHttpTransport` is the only class that deals with
+  HTTP, and each Canvas adapter only turns one kind of Canvas response into entities.
+- **Open/Closed.** New behaviour comes from new classes, not edits. A new syllabus rule (say, "drop the lowest
+  two only if the final is higher") is one new `AveragingRule` subclass; `GradingScheme`, the interactor and the
+  view don't change. The demo's stand-in Quercus and the demo data classes were added without changing a use case.
+- **Liskov Substitution.** Anything that is an `AveragingStrategy`, plain or wrapped in rules, works wherever a
+  strategy is expected, and the Canvas, demo and fallback data access classes can be swapped behind the same
+  interface without the interactor noticing.
+- **Interface Segregation.** Every use case has its own small data access interface (`GradeSourceDataAccessInterface`,
+  `GradingSchemeDataAccessInterface`, `CalendarAssignmentDataAccessInterface`, `TaskCourseDataAccessInterface`, ...)
+  instead of one large "Quercus" interface. `CanvasApiDataAccessObject` implements two of them, and each
+  interactor sees only the methods it calls.
+- **Dependency Inversion.** Interactors depend on interfaces in their own `use_case` package; the classes in
+  `data_access` implement them, and `AppBuilder` plugs them in. That is why the app runs on real Quercus, the demo
+  server or built-in demo data with the same use cases, and why every interactor is tested with simple test doubles.
+
+**Design patterns**
+
+The course notes cover Factory, Builder, Strategy, Observer, Façade and Adapter. We use those, plus three that the
+notes don't cover:
+
+| Pattern | Covered in the notes? | Where | What it buys us |
+| --- | --- | --- | --- |
+| **Decorator** | No | `entity.AveragingRule` and its subclasses `DropLowest`, `KeepBest`, `CapAtFullMarks` each wrap an `AveragingStrategy` and are one themselves | Syllabus rules stack in any order, e.g. `new CapAtFullMarks(new DropLowest(new PointsAveraging(), 1))`, with no class for each combination |
+| **Proxy** | No | `DemoFallbackGradeDataAccessObject` and `DemoFallbackAnnouncementsDataAccessObject` stand in for the Canvas adapter behind the same interface and pass each call to it once Quercus is connected, or to demo data before that | Grades and Announcements work before connecting, and the interactors never check whether Quercus is connected |
+| **Singleton** | No | `view.FrameClock.shared()`: one Swing timer drives every animation | All animations move on the same tick instead of each starting its own timer |
+| Strategy | Yes | `AveragingStrategy` (`PointsAveraging`, `EqualWeightAveraging`); `view.Easing` for animation speed curves | A new way to average marks, or a new curve, is one class or constant |
+| Observer | Yes | View models (`interface_adapter.ViewModel`) fire property changes that their views listen to; the calendar listens to `TaskCalendarViewModel` | Presenters never call views directly |
+| Builder | Yes | `app.AppBuilder` assembles the window one use case at a time (`addCalendarView()`, `addGradeCalculatorView()`, ...) | `Main` reads as a list of features |
+| Factory | Yes | `entity.TaskFactory` creates tasks with fresh ids | Tests pass in a predictable id generator |
+| Adapter | Yes | `CanvasAccountDataAccessObject`, `CanvasApiDataAccessObject`, `CanvasGradeDataAccessObject`, `CanvasAnnouncementsDataAccessObject` turn Canvas JSON into our entities behind use case interfaces | Canvas's format never leaks past `data_access` |
 
 ## Team workflow
 
@@ -269,24 +372,35 @@ The code follows Clean Architecture, as in the `ca-login` lab code:
 - Has been checked with Checkstyle (the rubric requires a tool like it for the top two code-quality levels).
 - Contains only your own use case's code. Graders check the git log for each person's contribution.
 
-**CI and Checkstyle**
+**Code quality checks**
 
-- GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs two checks on Java 11 for every pull
-  request into `dev` or `main` and every push to `dev`:
-  - **Build and test** compiles the code and runs the unit tests. If it fails, the code doesn't build or a test
-    fails.
-  - **Checkstyle** fails whenever the code has a Checkstyle violation. Each violation shows up on the code in the
-    pull request's "Files changed" tab and in a table on the check's summary page.
-- Checkstyle uses the team's rules in [`config/checkstyle/checkstyle.xml`](config/checkstyle/checkstyle.xml): Google
-  Java Style with our 4-space indentation, `}` and `else`/`catch`/`finally` on separate lines, underscores in
-  package names and IntelliJ's import order (the top of that file lists each change). A red Checkstyle check doesn't
-  stop a merge yet, but fix your own violations before asking for review.
-- Before you open a pull request, run `mvn checkstyle:check` and fix what it lists. Each line gives the file, the
-  line number and the rule.
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on Java 11 for every pull request into
+`dev` or `main` and every push to `dev`. A pull request is only reviewed once both checks are green:
+
+- **Build and test** compiles the code and runs every unit test, and fails if:
+  - a test fails, including [`DependencyRuleTest`](src/test/java/architecture/DependencyRuleTest.java), which
+    checks the Dependency Rule;
+  - any line in the `entity` or `use_case` packages is not run by a test (JaCoCo, 100% line coverage). The check's
+    summary page shows coverage for each layer and each use case.
+- **Checkstyle** fails on any Checkstyle violation (`failOnViolation` in [`pom.xml`](pom.xml)). Each violation
+  shows up on the code in the pull request's "Files changed" tab and in a table on the check's summary page.
+
+Checkstyle uses the team's rules in [`config/checkstyle/checkstyle.xml`](config/checkstyle/checkstyle.xml): Google
+Java Style with our 4-space indentation, `}` and `else`/`catch`/`finally` on separate lines, underscores in package
+names and IntelliJ's import order (the top of that file lists each change).
+
+- Before you open a pull request, run `mvn verify` (tests, coverage and Checkstyle) and fix what it lists. Each
+  Checkstyle line gives the file, the line number and the rule.
 - In IntelliJ, install the **CheckStyle-IDEA** plugin. In Settings → Tools → Checkstyle, set the Checkstyle version
   to **10.26.1**, add `config/checkstyle/checkstyle.xml` as a local configuration file (tick "Store relative to
   project location", and leave any property values empty), then tick **Active** next to it. The Checkstyle tool
   window then checks the current file or the whole project.
+
+**A representative pull request:** [use case 5's calendar and course menu](https://github.com/vitali-undex/CSC207_team-project/pull/11).
+It was opened from the lead's own branch into `dev`, explained what changed and how to try it, passed both checks,
+and was merged only after a teammate ran it locally, reviewed it and approved it. Earlier, use case 5 was taken back out of `dev`
+([#6](https://github.com/vitali-undex/CSC207_team-project/pull/6)) until it passed Checkstyle, rather than leaving
+violations in the shared branch.
 
 ## Milestones
 
@@ -312,19 +426,37 @@ From the Quercus project timeline:
 
 1. Open the project in IntelliJ as a Maven project, using Java 11 or newer.
 2. Create a Quercus access token: Quercus → Account → Settings → **New access token**.
-3. Run `app.Main` and choose **Connect Quercus** in the shared app header. Enter the Canvas origin (defaults to
+3. Run `app.Main` and choose **Connect Quercus** in the app header. Enter the Canvas address (it defaults to
    `https://q.utoronto.ca`) and paste the token; the token is kept in memory only.
 
-To try the grade calculator (use case 3) on its own, run `app.GradeCalculatorMain`. It uses made-up demo courses,
-so no token is needed, and saves the weights you enter to `~/.quercus-tracker/grading-schemes.json`. Delete that file
-to start the demo fresh.
+Before connecting, Grades and Announcements show clearly labelled made-up demo data. Connecting refreshes Calendar,
+Grades and Announcements from the student's active courses and fills the Tasks page's course menu. Tasks with a due
+date also show on the Calendar page.
+
+To try a single use case on its own, run `app.GradeCalculatorMain`, `app.DeadlineCalendarMain` or
+`app.AnnouncementsMain`.
 
 For command-line experiments with the API, copy `.env.example` to `.env` and fill it in. `.env` is ignored by git
 — never commit a token.
 
-**Current state:** `app.Main` opens one window with **Calendar**, **Grades**, **Announcements**, and **Tasks** pages.
-Before connecting, Grades and Announcements show clearly labelled synthetic demo data; connecting a Quercus account
-(the Connect Quercus button above every page) refreshes Calendar, Grades and Announcements from its active courses
-and fills the Tasks page's course menu. Tasks with a due date also show on the Calendar page. The standalone
-calendar launcher uses the same connection flow. Run tests with `mvn test`, or Checkstyle and tests together with
-`mvn verify`.
+Run the tests with `mvn test`, or tests, coverage and Checkstyle together with `mvn verify`.
+
+### Presentation demo
+
+No Quercus account or real course data is needed. Run **`app.DemoMain`**: it starts a stand-in Quercus on this
+computer (`http://127.0.0.1:8765`) that answers the same Canvas API calls with three made-up courses (DEMO101,
+DEMO205, DEMO310), then opens the app. Each step shows one member's story:
+
+1. **Connect Quercus (Eric).** Press **Connect Quercus**. The address is already filled in; type any token, such as
+   `demo`. The header shows "Connected as Demo Student · 3 active courses".
+2. **Deadlines calendar (Lucas).** Open **Calendar**: this month's deadlines from all three courses. Pick a day to
+   see its deadlines with due time and points, or move to next month.
+3. **Weighted grade (Vitalii).** Open **Grades** and pick DEMO101. Enter weights 20 / 30 / 20 / 30, set Quizzes to
+   drop the lowest 1, and press **Calculate grade**. Then close the app and run `app.DemoMain` again: DEMO101's
+   scheme and grade come back straight away. This shows saving and loading.
+4. **Announcements (Brian).** Open **Announcements**: one post from each course, newest first, with the new one
+   marked. Select one to read it in full.
+5. **My own tasks (Henry).** Open **Tasks**, add "Study for the DEMO205 final" with course DEMO205 and a due date,
+   then open **Calendar** to see it on that day. Tick it done, then delete it.
+
+To start the demo fresh, delete `grading-schemes.json` and `deadlines-demo-student.json` in `~/.quercus-tracker/`.
